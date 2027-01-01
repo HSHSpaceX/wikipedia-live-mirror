@@ -47,7 +47,7 @@ async function smokeBase(baseUrl) {
   const page = await fetch(`${baseUrl}/wiki/Python`);
   assert(page.ok, `/wiki/Python 返回 ${page.status}`);
   const html = await page.text();
-  assert(/<h1 class="firstHeading">/.test(html), "条目页缺少标题");
+  assert(/<h1[^>]*class="[^"]*firstHeading[^"]*"/.test(html), "条目页缺少标题");
   const m = html.match(/(?:src|srcset)="(\/media\/[^"\s]+)/);
   assert(m, "条目页里没有 /media 图片地址");
   console.log("[smoke] 条目页 OK，首个媒体地址：", m[1].slice(0, 100));

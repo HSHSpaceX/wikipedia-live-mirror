@@ -34,6 +34,9 @@ const TINY_SVG =
 
 function installMockUpstream() {
   const parsoid = fixture("parsoid-python.html");
+  const nativeVector = fixture("native-vector.html");
+  const nativeHome = fixture("native-home.html");
+  const nativeSearch = fixture("native-search.html");
   const feed = {
     tfa: {
       titles: { normalized: "Python" },
@@ -51,6 +54,18 @@ function installMockUpstream() {
 
   globalThis.fetch = async (url, init = {}) => {
     const u = String(url);
+    if (u === "https://zh.wikipedia.org/") {
+      return new Response(nativeHome, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+    }
+    if (u.startsWith("https://zh.wikipedia.org/wiki/Python")) {
+      return new Response(nativeVector, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+    }
+    if (u.includes("title=Special:Search")) {
+      return new Response(nativeSearch, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+    }
+    if (u.startsWith("https://zh.wikipedia.org/static/")) {
+      return new Response(TINY_SVG, { status: 200, headers: { "content-type": "image/svg+xml" } });
+    }
     if (u.includes("/api/rest_v1/page/html/")) {
       return new Response(parsoid, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
     }
