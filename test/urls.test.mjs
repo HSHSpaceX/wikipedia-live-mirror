@@ -66,6 +66,16 @@ test("HTML 实体在映射前被解码并保留查询参数", () => {
   );
 });
 
+test("新版缩略图域名 thumb.wikimedia.org 统一代理到 /media/upload.wikimedia.org", () => {
+  assert.equal(
+    mapUrl(
+      "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e4/Map.png/250px-Map.png?utm_source=zh.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+      zhCtx,
+    ),
+    "/media/upload.wikimedia.org/wikipedia/commons/thumb/e/e4/Map.png/250px-Map.png?utm_source=zh.wikipedia.org&utm_campaign=parser&utm_content=thumbnail&mwv=2",
+  );
+});
+
 test("srcset 重写：多候选 + 文件名带逗号不误切", () => {
   const srcset =
     "//upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/330px-Example.jpg 1.5x, //upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/440px-Example.jpg 2x";

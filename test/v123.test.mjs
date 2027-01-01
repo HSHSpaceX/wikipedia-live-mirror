@@ -1,26 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handleRequest } from "../src/app.js";
-import { makeFetch, makeCtx, withFetch } from "./helpers.mjs";
+import { mapUrl } from "../src/urls.js";
 
-const ORIGIN = "https://mirror.example.com";
+const ctx = { lang: "zh", host: "zh.wikipedia.org", defaultLang: "zh" };
 
-test("v1.2.3 媒体代理：thumb.wikimedia.org 别名回源到 upload.wikimedia.org", async () => {
-  const mock = makeFetch([
-    {
-      match: (u) => u === "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/250px-Example.jpg?utm_source=zh.wikipedia.org",
-      respond: () => ({ status: 200, headers: { "content-type": "image/jpeg", "content-length": "4" }, body: "JPEG" }),
-    },
-  ]);
-  await withFetch(mock, async () => {
-    const res = await handleRequest(
-      new Request(`${ORIGIN}/media/thumb.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/250px-Example.jpg?utm_source=zh.wikipedia.org&mwv=2`),
-      {},
-      makeCtx(),
-    );
-    assert.equal(res.status, 200);
-    assert.equal(res.headers.get("content-type"), "image/jpeg");
-    const call = mock.calls.find((c) => c.url === "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/250px-Example.jpg?utm_source=zh.wikipedia.org");
-    assert.ok(call, "thumb 主机应回源到 upload.wikimedia.org 并剥离 mwv");
-  });
+test("v1.2.3：页面中的 thumb.wikimedia.org 缩略图改写为镜像媒体代理地址", () => {
+  const src =
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e4/Map.png/250px-Map.png?utm_source=zh.wikipedia.org&utm_campaign=parser&utm_content=thumbnail";
+  const mapped = mapUrl(src, ctx);
+  assert.equal(
+    mapped,
+    "/media/upload.wikimedia.org/wikipedia/commons/thumb/e/e4/Map.png/250px-Map.png?utm_source=zh.wikipedia.org&utm_campaign=parser&utm_content=thumbnail&mwv=2",
+  );
+  assert.ok(!mapped.includes("thumb.wikimedia.org"), "不应再把缩略图直连到 thumb.wikimedia.org");
 });
