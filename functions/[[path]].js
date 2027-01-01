@@ -1,8 +1,8 @@
 /**
- * Cloudflare Pages Functions 入口：捕获所有路径，交给 src/app.js 处理。
+ * Cloudflare Pages Functions 入口：捕获所有路径，先经过可选访问密码门禁，再交给 src/app.js 处理。
  */
-import { handleRequest } from "../src/app.js";
+import { handleRequestWithAuth } from "../src/auth.js";
 
 export const onRequest = async (context) => {
-  return handleRequest(context.request, context.env || {}, context);
+  return handleRequestWithAuth(context.request, context.env || {}, context);
 };
