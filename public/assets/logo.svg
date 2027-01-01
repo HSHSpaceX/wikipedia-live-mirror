@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="维基百科镜像">
+  <circle cx="32" cy="32" r="29" fill="#ffffff" stroke="#a2a9b1" stroke-width="2"/>
+  <ellipse cx="32" cy="32" rx="13" ry="28" fill="none" stroke="#c8ccd1" stroke-width="1.6"/>
+  <path d="M4 24h56M4 40h56M32 4v56" fill="none" stroke="#c8ccd1" stroke-width="1.6"/>
+  <text x="32" y="44" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="30" font-weight="700" fill="#202122">W</text>
+</svg>
