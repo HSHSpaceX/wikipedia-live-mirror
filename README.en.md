@@ -5,7 +5,7 @@
 
 A zero-dependency, zero-storage, real-time **read-only Wikipedia mirror** that deploys straight to **Cloudflare Pages**.
 
-Article HTML is fetched at the edge from Wikipedia, rewritten on the fly, and every image, SVG, audio/video file and inline style URL is routed through the mirror's own `/media` proxy — so media renders correctly even when `upload.wikimedia.org` is unreachable from the client.
+By default it serves **Wikipedia's native Vector 2022 interface**: the full Wikipedia page HTML (header, search box, sidebar, table of contents, footer and original `load.php` stylesheets) is fetched at the edge, rewritten on the fly, and every image, SVG, audio/video file and inline style URL is routed through the mirror's own `/media` proxy — so media renders correctly even when `upload.wikimedia.org` is unreachable from the client.
 
 > Not affiliated with the Wikimedia Foundation. Content is licensed under CC BY-SA 4.0.
 
@@ -15,9 +15,9 @@ Article HTML is fetched at the edge from Wikipedia, rewritten on the fly, and ev
 - Full media rewriting: `src`, `srcset`, `poster`, `<source>`, `<track>`, inline `style="background:url(...)"` and TemplateStyles `<style>` blocks — all proxied with Range support and long-lived caching.
 - Multi-endpoint fallback: `api/rest_v1/page/html` → `w/rest.php/v1/page/<title>/html` → `action=parse`.
 - Multi-language and sister projects via `/lang/<code>/...` (e.g. `/lang/en/wiki/Python`, `/lang/commons/wiki/File:Example.jpg`).
-- Home page with featured article, picture of the day, most-read and on-this-day from the Wikimedia feed API.
-- Hardened output: upstream scripts, event handlers, `<base>` and `<link>` are stripped; no client-side JS; strict CSP (`script-src 'none'`).
-- Built-in Vector-2022-inspired stylesheet, responsive on mobile.
+- Native interface (default): article, home and search pages use Wikipedia's real Vector 2022 HTML and stylesheets (proxied through `/w/load.php`), including native fonts, icons and background images.
+- Classic fallback: if the native page cannot be fetched, a built-in Parsoid reader is used; set `MIRROR_UI=classic` to force it.
+- Hardened output: upstream scripts, event handlers, `<base>` and `<meta http-equiv="refresh">` are stripped; no client-side JS; strict CSP (`script-src 'none'`).
 
 ## Deploy to Cloudflare Pages
 
@@ -51,10 +51,11 @@ BASE_URL=https://<your-domain> npm run smoke
 | Name | Default | Description |
 | --- | --- | --- |
 | `MIRROR_LANG` | `zh` | Default wiki language (`zh`, `en`, … or `commons`, `wiktionary`, …) |
+| `MIRROR_UI` | `native` | `native` = serve Wikipedia's native Vector 2022 UI; `classic` = built-in minimal reader |
 | `MIRROR_TTL_ARTICLE` | `300` | Article edge-cache TTL in seconds (`0` = no cache) |
 | `MIRROR_TTL_HOME` | `600` | Home page TTL |
 | `MIRROR_TTL_SEARCH` | `120` | Search page TTL |
-| `MIRROR_REMOTE_CSS` | `0` | `1` = also proxy Wikipedia's original `load.php` stylesheets |
+| `MIRROR_REMOTE_CSS` | `0` | Only for `MIRROR_UI=classic`: `1` = also proxy Wikipedia's original `load.php` stylesheets |
 | `MIRROR_UA` | project UA | Override the User-Agent sent to Wikipedia (please include your contact info) |
 | `MIRROR_ACCEPT_LANGUAGE` | `zh-CN,zh;q=0.9,en;q=0.8` | Upstream `Accept-Language` |
 | `UPSTREAM_TIMEOUT_MS` | `9000` | Upstream request timeout |
@@ -70,8 +71,8 @@ BASE_URL=https://<your-domain> npm run smoke
 | `/lang/:lang/wiki/:title` | Article / file page in another language |
 | `/wiki/Special:Random` | Redirect to a random article |
 | `/search?q=` | Search results |
-| `/media/:host/*` | Media proxy (`upload.wikimedia.org`, `maps.wikimedia.org` only) |
-| `/w/*` | Wiki static assets / stylesheet proxy (CSS `url()` rewritten) |
+| `/media/:host/*` | Media proxy (`upload.wikimedia.org`, `maps.wikimedia.org`, and `/api/rest_v1/media/` on `wikimedia.org`) |
+| `/w/*` | Wiki static assets / stylesheet proxy (`load.php`, `resources/`, `skins/`, `static/`; CSS `url()` rewritten) |
 | `/healthz` | Health check (version JSON) |
 
 Add `?refresh=1` to bypass the edge cache.
@@ -99,7 +100,7 @@ Requires Node.js ≥ 20. No runtime dependencies.
 | inline `style="...url(...)"` | `url(//upload.wikimedia.org/...)` | `url("/media/...")` |
 | TemplateStyles `<style>` | `url(//upload.wikimedia.org/...)` | `url("/media/...")` |
 
-The media proxy is allow-listed to Wikimedia media hosts, forwards `Content-Type` / `ETag` / `Content-Range` and supports Range requests for video seeking.
+The media proxy is allow-listed to `upload.wikimedia.org`, `maps.wikimedia.org` and the `/api/rest_v1/media/` paths on `wikimedia.org` (math SVG etc.), forwards `Content-Type` / `ETag` / `Content-Range` and supports Range requests for video seeking.
 
 ## License
 
