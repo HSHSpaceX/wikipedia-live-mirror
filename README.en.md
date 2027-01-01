@@ -18,6 +18,9 @@ By default it serves **Wikipedia's native Vector 2022 interface**: the full Wiki
 - Native interface (default): article, home and search pages use Wikipedia's real Vector 2022 HTML and stylesheets (proxied through `/w/load.php`), including native fonts, icons and background images.
 - Classic fallback: if the native page cannot be fetched, a built-in Parsoid reader is used; set `MIRROR_UI=classic` to force it.
 - Hardened output: upstream scripts, event handlers, `<base>` and `<meta http-equiv="refresh">` are stripped; no client-side JS; strict CSP (`script-src 'none'`).
+- Chinese variant switch: Simplified / Traditional / Cantonese switching via native language links plus a fixed on-page switcher; variant is preserved across links and search.
+- Mobile / desktop view toggle: footer links are rewritten to `?view=mobile|desktop` and remembered with a cookie.
+- Minimal 404: missing articles and unsupported `Special:` pages (including login) show the Wikipedia icon, `404`, and a link to open the page on Wikipedia itself.
 
 ## Deploy to Cloudflare Pages
 
@@ -67,7 +70,8 @@ BASE_URL=https://<your-domain> npm run smoke
 | --- | --- |
 | `/` | Home |
 | `/lang/:lang` | Home for another language |
-| `/wiki/:title` | Article / file page |
+| `/wiki/:title` | Article / file page; `?variant=zh-hans\|zh-hant\|zh-cn…` selects a Chinese variant; `?view=mobile\|desktop` toggles mobile/desktop view |
+| `/zh-hans/:title` etc. | Chinese variant path aliases (`zh-hans`, `zh-hant`, `zh-cn`, `zh-hk`, `zh-tw`, `zh-mo`, `zh-sg`, `zh-my`) |
 | `/lang/:lang/wiki/:title` | Article / file page in another language |
 | `/wiki/Special:Random` | Redirect to a random article |
 | `/search?q=` | Search results |
@@ -100,7 +104,7 @@ Requires Node.js ≥ 20. No runtime dependencies.
 | inline `style="...url(...)"` | `url(//upload.wikimedia.org/...)` | `url("/media/...")` |
 | TemplateStyles `<style>` | `url(//upload.wikimedia.org/...)` | `url("/media/...")` |
 
-The media proxy is allow-listed to `upload.wikimedia.org`, `maps.wikimedia.org` and the `/api/rest_v1/media/` paths on `wikimedia.org` (math SVG etc.), forwards `Content-Type` / `ETag` / `Content-Range` and supports Range requests for video seeking.
+The media proxy is allow-listed to `upload.wikimedia.org`, `maps.wikimedia.org` and the `/api/rest_v1/media/` paths on `wikimedia.org` (math SVG etc.), forwards `Content-Type` / `ETag` / `Content-Range` and supports Range requests for video seeking. It sends a browser-like User-Agent with a project identifier and an upstream Wikipedia `Referer`; rate-limited responses (403/429/5xx) are retried once with an alternate Referer and never cached.
 
 ## License
 

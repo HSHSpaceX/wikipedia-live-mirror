@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.2.0 — 2027-01-01
+
+按线上反馈修复图片加载、原生按钮与中文变体切换。
+
+### 修复
+
+- **图片加载失败**：媒体请求改用浏览器式 User-Agent + 项目标识，`Referer` 改为上游维基域名（`commons.wikimedia.org` / `zh.wikipedia.org` 等）；遇到 403/408/429/5xx 时换 `Referer` 重试一次；不再缓存失败响应，避免一次限流被边缘缓存放大。
+- **登录等按钮跳到原站**：`Special:` 页面（登录、创建账号、参数设置等）不再直出镜像自制页面，统一返回极简 **404 页**（维基百科图标 + `404` + “在原站访问”按钮）；`m.wikipedia.org` 手机域名链接、`mobileaction=toggle_view_mobile|desktop` 均改写回镜像。
+- **语言切换**：中文页面支持 **简体 / 繁體 / 粵語** 切换。原生语言菜单里的 `/zh-hans/…`、`/zh-hant/…`、`/zh-cn/…` 等变体链接改写到 `/wiki/…?variant=…`，站内链接与搜索表单自动保留变体；左上角（左下角）额外提供固定的“简体 / 繁體 / 粵語”切换条；粤语走 `/lang/zh-yue/wiki/…`。
+- **移动版 / 桌面版视图**：页脚“移动版视图 / 桌面版视图”链接改写为 `?view=mobile` / `?view=desktop`，写入 `mirror_view` Cookie 后以 302 回到原页面；手机视图请求上游时带 `mf_useformat=true`（Minerva 皮肤），桌面视图恢复 Vector 2022。
+- **其他项目链接**：`foundation.wikimedia.org`、`wikifunctions.org`、`wikitech.wikimedia.org` 等基金会站点映射到 `/lang/<code>/…`，不再跳回原站。
+- 移除原生页面中的 `CentralAutoLogin` 跟踪像素。
+
+### 测试
+
+- 新增中文变体、手机版切换、跟踪像素移除、媒体 Referer/重试等用例，共 56 项。
+
 ## v1.1.0 — 2027-01-01
 
 默认改为直出维基百科原生界面（Vector 2022 皮肤）。

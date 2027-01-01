@@ -24,6 +24,9 @@
 - **安全加固**：剥离上游 `<script>`、事件处理器、`<base>`、`<link>`；页面零客户端 JS，并下发 `script-src 'none'` 的 CSP。
 - **原生界面（默认）**：条目页、首页、搜索页直接使用维基百科完整页面 HTML 与 Vector 2022 原生样式表（经 `/w/load.php` 代理），保留原生顶栏、搜索框、侧边栏、目录与页脚；原生样式表里的字体、图标、背景图也会自动改写。
 - **精简读页回退**：原生页面抓取失败时自动回退到 Parsoid 精简读页；也可用 `MIRROR_UI=classic` 强制使用内置精简界面。
+- **中文变体切换**：支持简体 / 繁體 / 粵語切换（原生语言菜单 + 页面固定的切换条）；站内链接与搜索自动保留变体。
+- **移动版 / 桌面版视图**：页脚视图切换按钮有效，通过 `?view=mobile|desktop` + Cookie 记住选择。
+- **极简 404**：不存在的条目与不支持的 `Special:` 页面（含登录）统一显示维基百科图标 + `404` + “在原站访问”链接，不用自制页面替代。
 
 ---
 
@@ -52,7 +55,7 @@ Cloudflare Pages（边缘）
 2. `src/native.js` + `src/html.js` + `src/urls.js` + `src/css.js` 把 HTML/CSS 里所有维基媒体地址改写为镜像路由，并保留原生 Vector 2022 的外壳与样式表：
    - `./条目` → `/wiki/条目`
    - `//upload.wikimedia.org/a/b.jpg 1.5x` → `/media/upload.wikimedia.org/a/b.jpg 1.5x`
-   - `//en.wikipedia.org/wiki/X` → `/lang/en/wiki/X`
+   - `//en.wikipedia.org` + `/wiki/X` → `/lang/en/wiki/X`
    - CSS `url(//upload.wikimedia.org/...)` → `url("/media/upload.wikimedia.org/...")`
 3. `src/proxy.js` 按白名单代理媒体与 `/w/` 资源，并做边缘缓存。
 
@@ -122,7 +125,8 @@ BASE_URL=https://<你的域名> npm run smoke
 | --- | --- |
 | `GET /` | 首页（默认语言） |
 | `GET /lang/:lang` | 其他语言首页 |
-| `GET /wiki/:title` | 条目页 / 文件页（默认语言） |
+| `GET /wiki/:title` | 条目页 / 文件页（默认语言）；`?variant=zh-hans\|zh-hant\|zh-cn\|zh-hk\|zh-tw…` 指定中文变体；`?view=mobile\|desktop` 切换手机/桌面视图 |
+| `GET /zh-hans/:title` 等 | 中文变体路径别名（`zh-hans`、`zh-hant`、`zh-cn`、`zh-hk`、`zh-tw`、`zh-mo`、`zh-sg`、`zh-my`） |
 | `GET /lang/:lang/wiki/:title` | 指定语言的条目页 / 文件页 |
 | `GET /wiki/Special:Random` | 302 跳转到随机条目 |
 | `GET /search?q=关键词` | 搜索结果页 |
@@ -175,14 +179,14 @@ BASE_URL=https://xxx.pages.dev npm run smoke # 检查已部署站点
 | 内联样式 | `style="background:url(//upload.wikimedia.org/...)"` | `style="background:url(&quot;/media/...&quot;)"` |
 | TemplateStyles | `<style>.x{background:url(//upload.wikimedia.org/...)}</style>` | CSS `url()` 重写为 `/media/...` |
 | 图片链接 | `<a href="./File:Example.jpg">` | `/wiki/File:Example.jpg`（文件页也能正常显示） |
-| 跨语言链接 | `//en.wikipedia.org/wiki/X` | `/lang/en/wiki/X` |
+| 跨语言链接 | `//en.wikipedia.org` + `/wiki/X` | `/lang/en/wiki/X` |
 
 媒体代理的行为：
 
 - 只允许 `upload.wikimedia.org`、`maps.wikimedia.org` 以及 `wikimedia.org` 的 `/api/rest_v1/media/` 路径（数学公式等，白名单杜绝开放代理）。
 - 透传 `Content-Type`、`ETag`、`Content-Range`、`Accept-Ranges` 等响应头，支持 `Range` 请求（视频拖动进度条）。
 - 浏览器缓存 7 天 + 边缘缓存 30 天（`cf.cacheEverything`），重复图片不再回源。
-- 带合规 User-Agent 与 `Referer` 请求上游。
+- 使用浏览器式 User-Agent（带项目标识）与上游维基 `Referer` 请求；遇到 403/429 等限流响应会换 `Referer` 重试一次，失败响应不写入缓存。
 
 ---
 
@@ -207,7 +211,7 @@ BASE_URL=https://xxx.pages.dev npm run smoke # 检查已部署站点
 │   └── worker.js             # 独立 Worker 入口（可选）
 ├── public/
 │   ├── _headers              # 静态资源缓存头
-│   └── assets/               # mirror.css / logo.svg / favicon.svg
+│   └── assets/               # mirror.css / logo.svg / favicon.svg / wikipedia-icon.svg
 ├── scripts/
 │   ├── dev-server.mjs        # 零依赖本地开发服务器（--mock 离线预览）
 │   └── smoke.mjs             # 冒烟测试（直连维基 / 线上站点）
@@ -222,11 +226,11 @@ BASE_URL=https://xxx.pages.dev npm run smoke # 检查已部署站点
 ## 已知限制
 
 - **只读**：不支持编辑、登录、讨论页等写操作。
-- **特殊页面**：`Special:Random` 支持；`Special:RecentChanges` 等动态特殊页面暂不镜像（会给出说明页）。
+- **特殊页面**：`Special:Random` 支持；`Special:RecentChanges`、登录、创建账号等特殊页面不镜像，统一返回极简 404 页并提供原站访问链接。
 - **无客户端 JS**：原生界面的样式与静态结构完整保留，但折叠框、下拉菜单、搜索联想、目录收起等依赖 JS 的交互不可用（原生 `client-nojs` 样式会给出无 JS 版式）。
 - **依赖上游可达性**：Cloudflare 边缘节点需要能访问 `*.wikipedia.org` 与 `upload.wikimedia.org`。如果上游限流/维护，条目页会返回 502 友好提示页。
 - **合规使用**：请遵守维基媒体[使用条款](https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use/zh) 与 UA 政策，不要高频滥用；公共部署建议设置带自己联系方式的 `MIRROR_UA`。
-- **简繁转换**：由上游根据 `Accept-Language` 返回；可通过 `MIRROR_ACCEPT_LANGUAGE` 调整。
+- **简繁转换**：支持简体 / 繁體 / 粵語切换，由上游按变体路径（如 `/zh-hans/标题`）与 `Accept-Language` 返回；默认值可通过 `MIRROR_ACCEPT_LANGUAGE` 调整。
 - 原生界面依赖上游 `load.php` 样式表与原生 HTML 结构；如果上游改版导致版面异常，可设置 `MIRROR_UI=classic` 切回内置精简读页。
 
 ---
