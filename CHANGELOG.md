@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.2.1 — 2027-01-01
+
+修复搜索入口与 iPad（Safari）图片不显示。
+
+### 修复
+
+- **搜索按钮**：`/wiki/Special:Search`（Vector 2022 折叠搜索图标、旧搜索链接）不再返回 404，统一改写到镜像 `/search`；`/w/index.php?title=Special:Search&search=关键词` 与 `/w/index.php?search=关键词` 也映射到 `/search?q=关键词`。空关键词的 `/search` 同样直出维基百科原生搜索页，可直接输入关键词搜索。
+- **iPad / Safari 图片不显示**：媒体代理固定向上游发送通用 `Accept`（不转发 Safari 的 `image/avif` 协商），规范化 `Content-Type`（剥离参数、`application/octet-stream` 按扩展名兜底）；图片响应完整缓冲后按实际字节数设置 `Content-Length`，流式响应不再透传上游可能不一致的 `Content-Length`，避免 Safari 因 MIME 或长度不匹配拒绝渲染。
+- 新增搜索入口映射、Special:Search 直出、媒体 MIME/长度规范化测试（共 61 项）。
+
 ## v1.2.0 — 2027-01-01
 
 按线上反馈修复图片加载、原生按钮与中文变体切换。

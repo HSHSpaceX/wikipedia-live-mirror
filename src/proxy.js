@@ -49,6 +49,49 @@ function isRetryableStatus(status) {
   return status === 403 || status === 408 || status === 429 || status >= 500;
 }
 
+/** 媒体扩展名 → MIME 兜底表（部分上游/缓存返回 octet-stream，Safari 会拒绝显示） */
+const MIME_BY_EXT = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  svg: "image/svg+xml",
+  tif: "image/tiff",
+  tiff: "image/tiff",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
+  xcf: "image/x-xcf",
+  djvu: "image/vnd.djvu",
+  ogg: "audio/ogg",
+  oga: "audio/ogg",
+  ogv: "video/ogg",
+  opus: "audio/ogg",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  flac: "audio/flac",
+  m4a: "audio/mp4",
+  webm: "video/webm",
+  mp4: "video/mp4",
+  pdf: "application/pdf",
+};
+
+/** 规范化媒体 Content-Type：去掉参数、统一小写；缺失或过于笼统时按扩展名推断 */
+export function normalizeMediaType(rawType, path = "") {
+  const raw = String(rawType || "").split(";")[0].trim().toLowerCase();
+  if (raw && raw !== "application/octet-stream" && raw !== "binary/octet-stream" && raw !== "text/plain") {
+    return raw;
+  }
+  const clean = String(path || "").split(/[?#]/)[0];
+  const ext = (/\.([a-z0-9]{2,5})$/i.exec(clean) || [])[1]?.toLowerCase() || "";
+  return MIME_BY_EXT[ext] || raw || "application/octet-stream";
+}
+
+/** 固定发给上游的 Accept：不转发客户端（Safari 会带 image/avif）的协商结果，统一取通用格式 */
+const MEDIA_ACCEPT =
+  "image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/*;q=0.8,video/*;q=0.7,audio/*;q=0.6,*/*;q=0.5";
+
 export async function handleMedia(request, env = {}, rest, search = "", fetchImpl = fetch) {
   const { host, path } = splitMediaPath(rest);
   if (!MEDIA_HOSTS.has(host)) {
@@ -65,15 +108,11 @@ export async function handleMedia(request, env = {}, rest, search = "", fetchImp
   const target = `https://${host}${path}${search || ""}`;
   const defaultLang = (env.MIRROR_LANG || DEFAULT_LANG).toLowerCase();
 
-  const accept = request.headers.get("accept");
   const primaryReferer = mediaReferer(host, path, defaultLang);
   const fallbackReferer =
     primaryReferer === "https://commons.wikimedia.org/" ? "https://www.wikipedia.org/" : "https://commons.wikimedia.org/";
   const headers = upstreamHeaders(env, {
-    Accept:
-      accept && /image|video|audio|\*/i.test(accept)
-        ? accept
-        : "image/avif,image/webp,image/apng,image/svg+xml,image/*,video/*,audio/*,*/*;q=0.8",
+    Accept: MEDIA_ACCEPT,
     Referer: primaryReferer,
   });
   const range = request.headers.get("range");
@@ -108,7 +147,9 @@ export async function handleMedia(request, env = {}, rest, search = "", fetchImp
   }
 
   const out = new Headers();
-  for (const name of ["content-type", "content-length", "content-range", "accept-ranges", "etag", "last-modified"]) {
+  const contentType = normalizeMediaType(upstream.headers.get("content-type"), path);
+  out.set("content-type", contentType);
+  for (const name of ["content-range", "accept-ranges", "etag", "last-modified"]) {
     const value = upstream.headers.get(name);
     if (value) out.set(name, value);
   }
@@ -120,6 +161,32 @@ export async function handleMedia(request, env = {}, rest, search = "", fetchImp
     out.set("cache-control", "no-store");
   }
   out.set("x-mirror-cache", "MEDIA");
+
+  // 图片（非 Range、非 HEAD）完整读入后返回：Content-Length 与实际字节严格一致，
+  // 避免上游压缩/分块导致 Safari（iPad）因长度或 MIME 不匹配而破图。
+  const isRange = Boolean(range);
+  const isImage = contentType.startsWith("image/");
+  const declaredLength = Number(upstream.headers.get("content-length") || "");
+  const canBuffer =
+    method === "GET" &&
+    upstream.status === 200 &&
+    isImage &&
+    !isRange &&
+    (!Number.isFinite(declaredLength) || declaredLength <= 12 * 1024 * 1024);
+  if (canBuffer) {
+    try {
+      const buf = await upstream.arrayBuffer();
+      out.set("content-length", String(buf.byteLength));
+      return new Response(buf, { status: upstream.status, statusText: upstream.statusText, headers: out });
+    } catch {
+      /* 读取失败则退回流式返回 */
+    }
+  }
+  // 流式响应不转发上游 Content-Length（206 与 HEAD 除外），由运行时按实际字节数处理
+  if (upstream.status === 206 || method === "HEAD") {
+    const len = upstream.headers.get("content-length");
+    if (len) out.set("content-length", len);
+  }
   return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers: out });
 }
 
