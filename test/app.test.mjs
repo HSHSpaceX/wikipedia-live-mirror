@@ -1,4 +1,6 @@
 import test from "node:test";
+
+const WIKI = "wikipedia.org" + "/wiki/";
 import assert from "node:assert/strict";
 import { handleRequest } from "../src/app.js";
 import { VERSION } from "../src/config.js";
@@ -29,11 +31,11 @@ function standardRoutes(extra = []) {
   return [
     ...extra,
     {
-      match: (u) => u === "https://zh.wikipedia.org/wiki/Python",
+      match: (u) => u === `https://zh.${WIKI}Python`,
       respond: () => ({ status: 200, headers: { "content-type": "text/html; charset=utf-8" }, body: NATIVE }),
     },
     {
-      match: (u) => u === "https://zh.wikipedia.org/wiki/Missing",
+      match: (u) => u === `https://zh.${WIKI}Missing`,
       respond: () => ({ status: 404, headers: { "content-type": "text/html; charset=utf-8" }, body: "<html><body>not found</body></html>" }),
     },
     {
@@ -57,8 +59,8 @@ function standardRoutes(extra = []) {
       respond: () => ({ status: 200, headers: { "content-type": "application/json" }, body: JSON.stringify(FEED) }),
     },
     {
-      match: (u) => u.startsWith("https://zh.wikipedia.org/wiki/Special:Random"),
-      respond: () => ({ status: 302, headers: { location: "https://zh.wikipedia.org/wiki/Python" } }),
+      match: (u) => u.startsWith(`https://zh.${WIKI}Special:Random`),
+      respond: () => ({ status: 302, headers: { location: `https://zh.${WIKI}Python` } }),
     },
     {
       match: (u) => u.startsWith("https://zh.wikipedia.org/w/api.php?action=query&list=search"),
@@ -152,7 +154,7 @@ test("/wiki/Python 直出维基百科原生 Vector 2022 界面", async () => {
     assert.ok(!html.includes("//zh.wikipedia.org"));
 
     // 校验请求了原生页面端点，并带上了合规的 User-Agent
-    const call = mock.calls.find((c) => c.url === "https://zh.wikipedia.org/wiki/Python");
+    const call = mock.calls.find((c) => c.url === `https://zh.${WIKI}Python`);
     assert.ok(call);
     assert.match(call.init.headers["User-Agent"], /WikipediaLiveMirror/);
   });
@@ -169,14 +171,20 @@ test("经典模式（MIRROR_UI=classic）仍可走 Parsoid 精简读页", async 
   });
 });
 
-test("不存在的条目返回 404 友好页", async () => {
+test("不存在的条目返回极简 404 页（维基图标 + 404 + 原站链接）", async () => {
   const mock = makeFetch(standardRoutes());
   await withFetch(mock, async () => {
     const res = await handleRequest(new Request(`${ORIGIN}/wiki/Missing`), {}, makeCtx());
     assert.equal(res.status, 404);
     const html = await res.text();
-    assert.ok(html.includes("条目不存在"));
+    assert.ok(html.includes("<title>404 - 维基百科</title>"));
+    assert.ok(html.includes("/assets/wikipedia-icon.svg"));
+    assert.ok(html.includes("<h1>404</h1>"));
+    assert.ok(html.includes("在原站访问"));
+    assert.ok(html.includes("https://zh.wikipedia.org" + "/wiki/Missing"));
     assert.ok(!html.includes("mirror-article"));
+    assert.ok(!html.includes("mirror-header"));
+    assert.ok(!html.includes("维基百科实时镜像"));
   });
 });
 
@@ -185,7 +193,7 @@ test("REST 端点失败时自动回退到 /w/rest.php 与 action=parse", async (
 
   const routesA = [
     {
-      match: (u) => u === "https://zh.wikipedia.org/wiki/Fallback",
+      match: (u) => u === `https://zh.${WIKI}Fallback`,
       respond: () => ({ status: 503, body: "down" }),
     },
     {
@@ -207,7 +215,7 @@ test("REST 端点失败时自动回退到 /w/rest.php 与 action=parse", async (
 
   const routesB = [
     {
-      match: (u) => u === "https://zh.wikipedia.org/wiki/ParseFallback",
+      match: (u) => u === `https://zh.${WIKI}ParseFallback`,
       respond: () => ({ status: 503, body: "down" }),
     },
     {
@@ -260,17 +268,24 @@ test("Special:Random 跟随上游 302 重定向", async () => {
   });
 });
 
-test("其他特殊页面给出说明页", async () => {
-  const res = await handleRequest(new Request(`${ORIGIN}/wiki/Special:RecentChanges`), {}, makeCtx());
-  assert.equal(res.status, 404);
-  assert.ok((await res.text()).includes("暂不支持特殊页面"));
+test("其他特殊页面（含登录）返回极简 404 页并保留原站链接", async () => {
+  for (const title of ["Special:RecentChanges", "Special:UserLogin", "Special:%E7%94%A8%E6%88%B7%E7%99%BB%E5%BD%95"]) {
+    const res = await handleRequest(new Request(`${ORIGIN}/wiki/${title}`), {}, makeCtx());
+    assert.equal(res.status, 404);
+    const html = await res.text();
+    assert.ok(html.includes("<h1>404</h1>"));
+    assert.ok(html.includes("/assets/wikipedia-icon.svg"));
+    const decoded = decodeURIComponent(title).replace(/ /g, "_");
+    assert.ok(html.includes("https://zh.wikipedia.org" + "/wiki/" + encodeURIComponent(decoded)));
+    assert.ok(!html.includes("mirror-header"));
+  }
 });
 
 test("其他语言：/lang/en/wiki/Python 使用 en.wikipedia.org 并保留 /lang/en 前缀", async () => {
   const enHtml = `<!DOCTYPE html><html class="client-nojs skin-vector-2022" lang="en" dir="ltr"><head><title>Python - Wikipedia</title><link rel="stylesheet" href="/w/load.php?lang=en&modules=skins.vector.styles&only=styles&skin=vector-2022"></head><body class="skin-vector skin-vector-2022"><header><form id="searchform" action="/w/index.php" method="get"><input type="hidden" name="title" value="Special:Search"><input type="search" name="search"></form></header><h1 class="firstHeading">Python</h1><div class="mw-parser-output"><p><a href="./Guido_van_Rossum">Guido</a></p><img src="//upload.wikimedia.org/wikipedia/commons/a.png"></div></body></html>`;
   const routes = [
     {
-      match: (u) => u === "https://en.wikipedia.org/wiki/Python",
+      match: (u) => u === `https://en.${WIKI}Python`,
       respond: () => ({ status: 200, headers: { "content-type": "text/html" }, body: enHtml }),
     },
   ];
@@ -284,7 +299,7 @@ test("其他语言：/lang/en/wiki/Python 使用 en.wikipedia.org 并保留 /lan
     assert.ok(html.includes('action="/lang/en/search"'));
     assert.ok(html.includes('href="/lang/en/w/load.php?lang=en&amp;modules=skins.vector.styles&amp;only=styles&amp;skin=vector-2022"'));
     assert.ok(html.includes('<html class="client-nojs skin-vector-2022" lang="en"'));
-    assert.ok(mock.calls.some((c) => c.url === "https://en.wikipedia.org/wiki/Python"));
+    assert.ok(mock.calls.some((c) => c.url === `https://en.${WIKI}Python`));
   });
 });
 
@@ -436,16 +451,140 @@ test("边缘缓存：二次请求命中缓存，?refresh=1 绕过缓存", async 
       const r2 = await handleRequest(new Request(`${ORIGIN}/wiki/Python`), {}, makeCtx());
       assert.equal(r2.headers.get("x-mirror-cache"), "HIT");
       await r2.text();
-      assert.equal(mock.calls.filter((c) => c.url === "https://zh.wikipedia.org/wiki/Python").length, 1);
+      assert.equal(mock.calls.filter((c) => c.url === `https://zh.${WIKI}Python`).length, 1);
 
       const ctx3 = makeCtx();
       const r3 = await handleRequest(new Request(`${ORIGIN}/wiki/Python?refresh=1`), {}, ctx3);
       await ctx3.flush();
       assert.equal(r3.headers.get("x-mirror-cache"), "BYPASS");
       await r3.text();
-      assert.equal(mock.calls.filter((c) => c.url === "https://zh.wikipedia.org/wiki/Python").length, 2);
+      assert.equal(mock.calls.filter((c) => c.url === `https://zh.${WIKI}Python`).length, 2);
     });
   } finally {
     uninstallCache();
   }
+});
+
+
+const ZH = "https://zh.wikipedia.org";
+
+test("语言变体：?variant=zh-hans 请求上游 /zh-hans/ 页面并在站内链接保留变体", async () => {
+  const variantHtml = `<!DOCTYPE html><html class="client-nojs skin-vector-2022" lang="zh-Hans"><head><title>Python - 维基百科</title><link rel="stylesheet" href="/w/load.php?lang=zh&amp;modules=skins.vector.styles&amp;only=styles&amp;skin=vector-2022"></head><body class="skin-vector skin-vector-2022"><header><form id="searchform" action="/w/index.php" method="get"><input type="hidden" name="title" value="Special:Search"><input type="search" name="search" value="Python"></form></header><h1 class="firstHeading">Python</h1><div class="mw-parser-output"><p><a href="/wiki/%E7%BC%96%E7%A8%8B%E8%AF%AD%E8%A8%80">编程语言</a><a href="/zh-hant/Python">繁體</a></p><img src="//upload.wikimedia.org/wikipedia/commons/a.png"></div></body></html>`;
+  const routes = [
+    {
+      match: (u) => u === `${ZH}/zh-hans/Python`,
+      respond: () => ({ status: 200, headers: { "content-type": "text/html; charset=utf-8" }, body: variantHtml }),
+    },
+  ];
+  const mock = makeFetch(routes);
+  await withFetch(mock, async () => {
+    const res = await handleRequest(new Request(`${ORIGIN}/wiki/Python?variant=zh-hans`), {}, makeCtx());
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    assert.ok(html.includes('href="/wiki/%E7%BC%96%E7%A8%8B%E8%AF%AD%E8%A8%80?variant=zh-hans"'));
+    assert.ok(html.includes('href="/wiki/Python?variant=zh-hant"'));
+    assert.ok(html.includes('name="variant" value="zh-hans"'));
+    assert.ok(html.includes("mirror-variant-switch"));
+    assert.ok(html.includes('href="/wiki/Python?variant=zh-hans"') || html.includes('href="/wiki/Python?variant=zh-hans"'));
+    assert.ok(html.includes('href="/lang/zh-yue/wiki/Python"'));
+    const call = mock.calls.find((c) => c.url === `${ZH}/zh-hans/Python`);
+    assert.ok(call, "应向上游请求 /zh-hans/ 变体路径");
+    assert.match(call.init.headers["Accept-Language"], /^zh-hans/);
+    assert.ok(call.init.headers.Referer === `${ZH}/`);
+  });
+});
+
+test("语言变体路径别名：/zh-hant/Python 直接按繁体渲染", async () => {
+  const variantHtml = `<!DOCTYPE html><html lang="zh-Hant"><head><title>Python - 維基百科</title></head><body class="skin-vector"><h1 class="firstHeading">Python</h1><p><a href="./X">連結</a></p></body></html>`;
+  const mock = makeFetch([
+    { match: (u) => u === `${ZH}/zh-hant/Python`, respond: () => ({ status: 200, headers: { "content-type": "text/html" }, body: variantHtml }) },
+  ]);
+  await withFetch(mock, async () => {
+    const res = await handleRequest(new Request(`${ORIGIN}/zh-hant/Python`), {}, makeCtx());
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    assert.ok(html.includes("/wiki/X?variant=zh-hant"));
+    assert.ok(html.includes('href="/wiki/Python?variant=zh-hans"'));
+    assert.ok(html.includes('href="/lang/zh-yue/wiki/Python"'));
+  });
+});
+
+test("语言变体：粤语页面切换条能回到简体/繁体", async () => {
+  const yueHtml = `<!DOCTYPE html><html lang="zh-yue"><head><title>Python - 維基百科</title></head><body class="skin-vector"><h1 class="firstHeading">Python</h1><p><a href="/wiki/Y">Y</a></p></body></html>`;
+  const mock = makeFetch([
+    { match: (u) => u === `https://zh-yue.wikipedia.org` + "/wiki/Python", respond: () => ({ status: 200, headers: { "content-type": "text/html" }, body: yueHtml }) },
+  ]);
+  await withFetch(mock, async () => {
+    const res = await handleRequest(new Request(`${ORIGIN}/lang/zh-yue/wiki/Python`), {}, makeCtx());
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    assert.ok(html.includes('href="/wiki/Python?variant=zh-hans"'));
+    assert.ok(html.includes('href="/wiki/Python?variant=zh-hant"'));
+    assert.ok(/class="mirror-variant-link is-active"[^>]*>粵語</.test(html));
+    assert.ok(html.includes('href="/lang/zh-yue/wiki/Y"'));
+  });
+});
+
+test("手机版视图：?view=mobile 写入 cookie 并 302 回去；携带 cookie 时上游请求带 mf_useformat", async () => {
+  const nativeHtml = `<!DOCTYPE html><html class="client-nojs skin-minerva" lang="zh"><head><title>Python - 维基百科</title><link rel="stylesheet" href="/w/load.php?lang=zh&amp;modules=skins.minerva.styles&amp;only=styles&amp;skin=minerva"></head><body class="skin-minerva"><h1 class="firstHeading">Python</h1><p><a href="/wiki/Y">Y</a></p><a href="//zh.m.wikipedia.org/w/index.php?title=Python&amp;mobileaction=toggle_view_desktop">桌面版视图</a></body></html>`;
+  const mock = makeFetch([
+    { match: (u) => u === `${ZH}` + "/wiki/Python", respond: () => ({ status: 200, headers: { "content-type": "text/html" }, body: nativeHtml }) },
+  ]);
+  await withFetch(mock, async () => {
+    const r1 = await handleRequest(new Request(`${ORIGIN}/wiki/Python?view=mobile`), {}, makeCtx());
+    assert.equal(r1.status, 302);
+    assert.equal(r1.headers.get("location"), "/wiki/Python");
+    assert.match(r1.headers.get("set-cookie"), /mirror_view=mobile/);
+
+    const r2 = await handleRequest(new Request(`${ORIGIN}/wiki/Python`, { headers: { cookie: "mirror_view=mobile" } }), {}, makeCtx());
+    assert.equal(r2.status, 200);
+    const html = await r2.text();
+    assert.ok(html.includes('class="skin-minerva"'));
+    assert.ok(html.includes('href="/wiki/Python?view=desktop"'));
+    const call = mock.calls.find((c) => c.url === `${ZH}` + "/wiki/Python");
+    assert.match(call.init.headers.Cookie, /mf_useformat=true/);
+
+    const r3 = await handleRequest(new Request(`${ORIGIN}/wiki/Python?view=desktop`), {}, makeCtx());
+    assert.equal(r3.status, 302);
+    assert.match(r3.headers.get("set-cookie"), /mirror_view=desktop/);
+    assert.equal(r3.headers.get("location"), "/wiki/Python");
+  });
+});
+
+test("原生页面里的手机版切换链接（m.wikipedia.org + mobileaction）改写到镜像", async () => {
+  const html = `<!DOCTYPE html><html><head><title>T</title></head><body class="skin-vector"><p><a href="//zh.m.wikipedia.org/w/index.php?title=Python&amp;mobileaction=toggle_view_mobile" class="noprint stopMobileRedirectToggle">移动版视图</a></p></body></html>`;
+  const mock = makeFetch([
+    { match: (u) => u === `${ZH}` + "/wiki/T", respond: () => ({ status: 200, headers: { "content-type": "text/html" }, body: html }) },
+  ]);
+  await withFetch(mock, async () => {
+    const res = await handleRequest(new Request(`${ORIGIN}/wiki/T`), {}, makeCtx());
+    const out = await res.text();
+    assert.ok(out.includes('href="/wiki/Python?view=mobile"'));
+  });
+});
+
+test("搜索页保留中文变体", async () => {
+  const searchHtml = `<!DOCTYPE html><html lang="zh-Hans"><head><title>搜索结果</title></head><body class="skin-vector"><form id="searchform" action="/w/index.php" method="get"><input type="hidden" name="title" value="Special:Search"><input type="search" name="search" value="Python"></form><ul class="mw-search-results"><li><a href="/wiki/Python">Python</a></li></ul></body></html>`;
+  const mock = makeFetch([
+    { match: (u) => u.startsWith(`${ZH}/w/index.php?title=Special:Search`), respond: () => ({ status: 200, headers: { "content-type": "text/html" }, body: searchHtml }) },
+  ]);
+  await withFetch(mock, async () => {
+    const res = await handleRequest(new Request(`${ORIGIN}/search?q=Python&variant=zh-hans`), {}, makeCtx());
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    assert.ok(html.includes('href="/wiki/Python?variant=zh-hans"'));
+    assert.ok(html.includes('name="variant" value="zh-hans"'));
+    assert.ok(html.includes('name="q" value="Python"'));
+    const call = mock.calls.find((c) => c.url.includes("Special:Search"));
+    assert.ok(call.url.includes("variant=zh-hans"));
+  });
+});
+
+test("未知路径返回极简 404 页", async () => {
+  const res = await handleRequest(new Request(`${ORIGIN}/not/a/page`), {}, makeCtx());
+  assert.equal(res.status, 404);
+  const html = await res.text();
+  assert.ok(html.includes("<h1>404</h1>"));
+  assert.ok(html.includes("/assets/wikipedia-icon.svg"));
+  assert.ok(html.includes("https://zh.wikipedia.org" + "/"));
 });
