@@ -6,6 +6,9 @@ import { fixture, makeFetch, installMemoryCache, uninstallCache, makeCtx, withFe
 
 const ORIGIN = "https://mirror.example.com";
 const PARSOID = fixture("parsoid-python.html");
+const NATIVE = fixture("native-vector.html");
+const NATIVE_HOME = fixture("native-home.html");
+const NATIVE_SEARCH = fixture("native-search.html");
 
 const FEED = {
   tfa: {
@@ -25,6 +28,22 @@ const FEED = {
 function standardRoutes(extra = []) {
   return [
     ...extra,
+    {
+      match: (u) => u === "https://zh.wikipedia.org/wiki/Python",
+      respond: () => ({ status: 200, headers: { "content-type": "text/html; charset=utf-8" }, body: NATIVE }),
+    },
+    {
+      match: (u) => u === "https://zh.wikipedia.org/wiki/Missing",
+      respond: () => ({ status: 404, headers: { "content-type": "text/html; charset=utf-8" }, body: "<html><body>not found</body></html>" }),
+    },
+    {
+      match: (u) => u === "https://zh.wikipedia.org/",
+      respond: () => ({ status: 200, headers: { "content-type": "text/html; charset=utf-8" }, body: NATIVE_HOME }),
+    },
+    {
+      match: (u) => u.startsWith("https://zh.wikipedia.org/w/index.php?title=Special:Search"),
+      respond: () => ({ status: 200, headers: { "content-type": "text/html; charset=utf-8" }, body: NATIVE_SEARCH }),
+    },
     {
       match: (u) => u.startsWith("https://zh.wikipedia.org/api/rest_v1/page/html/Python"),
       respond: () => ({ status: 200, headers: { "content-type": "text/html; charset=utf-8" }, body: PARSOID }),
@@ -81,7 +100,7 @@ test("GET /robots.txt 与非法方法", async () => {
   assert.equal(post.status, 405);
 });
 
-test("/wiki/Python 渲染条目页：正文链接与图片全部走镜像路由", async () => {
+test("/wiki/Python 直出维基百科原生 Vector 2022 界面", async () => {
   const mock = makeFetch(standardRoutes());
   await withFetch(mock, async () => {
     const res = await handleRequest(new Request(`${ORIGIN}/wiki/Python`), {}, makeCtx());
@@ -90,19 +109,63 @@ test("/wiki/Python 渲染条目页：正文链接与图片全部走镜像路由"
     assert.match(res.headers.get("content-security-policy") || "", /script-src 'none'/);
     const html = await res.text();
 
-    assert.ok(html.includes('<h1 class="firstHeading">Python</h1>'));
-    assert.ok(html.includes('href="/wiki/吉多·范罗苏姆"'));
-    assert.ok(html.includes('src="/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/220px-Example.jpg"'));
-    assert.ok(html.includes('srcset="/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/330px-Example.jpg 1.5x'));
-    assert.ok(html.includes('href="/assets/mirror.css'));
-    assert.ok(html.includes('action="/search"'));
-    assert.ok(!html.includes("<script"));
-    assert.ok(!html.includes("//upload.wikimedia.org"));
+    // 原生外壳与 class 保留
+    assert.ok(html.includes('<html class="client-nojs vector-feature-language-in-header-enabled'));
+    assert.ok(html.includes('<body class="skin-vector skin-vector-search-vue mediawiki'));
+    assert.ok(html.includes('<h1 class="firstHeading mw-first-heading"><span class="mw-page-title-main">Python</span></h1>'));
+    assert.ok(html.includes("<title>Python - 维基百科，自由的百科全书</title>"));
 
-    // 校验请求了正确的上游端点，并带上了合规的 User-Agent
-    const call = mock.calls.find((c) => c.url.includes("/api/rest_v1/page/html/Python"));
+    // 原生样式表走 /w/ 代理，内联样式里的资源也重写
+    assert.ok(html.includes('href="/w/load.php?lang=zh&amp;modules=startup&amp;only=styles&amp;skin=vector-2022"'));
+    assert.ok(html.includes('href="/w/load.php?lang=zh&amp;modules=skins.vector.styles&amp;only=styles&amp;skin=vector-2022"'));
+    assert.ok(html.includes('url("/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/320px-Example.jpg")'));
+    assert.ok(html.includes('url("/w/static/images/bg.png")'));
+
+    // 链接、图片、srcset、音视频、静态资源
+    assert.ok(html.includes('href="/wiki/吉多·范罗苏姆"'));
+    assert.ok(html.includes('href="/lang/en/wiki/Python_(programming_language)"'));
+    assert.ok(html.includes('href="/wiki/Python"'));
+    assert.ok(html.includes('href="https://www.python.org/"'));
+    assert.ok(html.includes('src="/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/220px-Example.jpg"'));
+    assert.ok(html.includes('srcset="/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/330px-Example.jpg 1.5x, /media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/440px-Example.jpg 2x"'));
+    assert.ok(html.includes('src="/media/upload.wikimedia.org/wikipedia/commons/transcoded/x/x1/Sample.webm/Sample.webm.480p.vp9.webm"'));
+    assert.ok(html.includes('src="/media/upload.wikimedia.org/wikipedia/commons/x/x1/Sample.vtt"'));
+    assert.ok(html.includes("url(&quot;/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/100px-Example.jpg&quot;)"));
+    assert.ok(html.includes('url("/media/upload.wikimedia.org/wikipedia/commons/thumb/f/fa/Flag.png/20px-Flag.png")'));
+    assert.ok(html.includes('src="/w/static/images/icons/wikipedia.png"'));
+    assert.ok(html.includes('src="/w/static/images/icons/info.svg"'));
+    assert.ok(html.includes('src="/media/wikimedia.org/api/rest_v1/media/math/render/svg/abc123"'));
+
+    // 搜索表单改到镜像 /search
+    assert.ok(html.includes('action="/search"'));
+    assert.ok(html.includes('name="q"'));
+    assert.ok(!html.includes('name="search"'));
+    assert.ok(!/name="title"/.test(html.split('<body')[1] || ""));
+
+    // 安全与清理
+    assert.ok(!html.includes("<script"));
+    assert.ok(!html.includes("onclick"));
+    assert.ok(!html.includes('http-equiv="refresh"'));
+    assert.ok(!html.includes("width=1125"));
+    assert.ok(html.includes('name="viewport" content="width=device-width, initial-scale=1"'));
+    assert.ok(!html.includes("//upload.wikimedia.org"));
+    assert.ok(!html.includes("//zh.wikipedia.org"));
+
+    // 校验请求了原生页面端点，并带上了合规的 User-Agent
+    const call = mock.calls.find((c) => c.url === "https://zh.wikipedia.org/wiki/Python");
     assert.ok(call);
     assert.match(call.init.headers["User-Agent"], /WikipediaLiveMirror/);
+  });
+});
+
+test("经典模式（MIRROR_UI=classic）仍可走 Parsoid 精简读页", async () => {
+  const mock = makeFetch(standardRoutes());
+  await withFetch(mock, async () => {
+    const res = await handleRequest(new Request(`${ORIGIN}/wiki/Python`), { MIRROR_UI: "classic" }, makeCtx());
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    assert.ok(html.includes('<h1 class="firstHeading">Python</h1>'));
+    assert.ok(html.includes('href="/assets/mirror.css'));
   });
 });
 
@@ -122,6 +185,10 @@ test("REST 端点失败时自动回退到 /w/rest.php 与 action=parse", async (
 
   const routesA = [
     {
+      match: (u) => u === "https://zh.wikipedia.org/wiki/Fallback",
+      respond: () => ({ status: 503, body: "down" }),
+    },
+    {
       match: (u) => u.includes("/api/rest_v1/page/html/Fallback"),
       respond: () => ({ status: 503, body: "down" }),
     },
@@ -139,6 +206,10 @@ test("REST 端点失败时自动回退到 /w/rest.php 与 action=parse", async (
   });
 
   const routesB = [
+    {
+      match: (u) => u === "https://zh.wikipedia.org/wiki/ParseFallback",
+      respond: () => ({ status: 503, body: "down" }),
+    },
     {
       match: (u) => u.includes("/api/rest_v1/page/html/") || u.includes("/w/rest.php/"),
       respond: () => ({ status: 503, body: "down" }),
@@ -196,10 +267,10 @@ test("其他特殊页面给出说明页", async () => {
 });
 
 test("其他语言：/lang/en/wiki/Python 使用 en.wikipedia.org 并保留 /lang/en 前缀", async () => {
-  const enHtml = "<!DOCTYPE html><html><head><title>Python - Wikipedia</title></head><body><section><p><a href=\"./Guido_van_Rossum\">Guido</a></p><img src=\"//upload.wikimedia.org/wikipedia/commons/a.png\"></section></body></html>";
+  const enHtml = `<!DOCTYPE html><html class="client-nojs skin-vector-2022" lang="en" dir="ltr"><head><title>Python - Wikipedia</title><link rel="stylesheet" href="/w/load.php?lang=en&modules=skins.vector.styles&only=styles&skin=vector-2022"></head><body class="skin-vector skin-vector-2022"><header><form id="searchform" action="/w/index.php" method="get"><input type="hidden" name="title" value="Special:Search"><input type="search" name="search"></form></header><h1 class="firstHeading">Python</h1><div class="mw-parser-output"><p><a href="./Guido_van_Rossum">Guido</a></p><img src="//upload.wikimedia.org/wikipedia/commons/a.png"></div></body></html>`;
   const routes = [
     {
-      match: (u) => u.startsWith("https://en.wikipedia.org/api/rest_v1/page/html/Python"),
+      match: (u) => u === "https://en.wikipedia.org/wiki/Python",
       respond: () => ({ status: 200, headers: { "content-type": "text/html" }, body: enHtml }),
     },
   ];
@@ -211,8 +282,9 @@ test("其他语言：/lang/en/wiki/Python 使用 en.wikipedia.org 并保留 /lan
     assert.ok(html.includes('href="/lang/en/wiki/Guido_van_Rossum"'));
     assert.ok(html.includes('src="/media/upload.wikimedia.org/wikipedia/commons/a.png"'));
     assert.ok(html.includes('action="/lang/en/search"'));
-    assert.ok(html.includes('<html lang="en"'));
-    assert.ok(mock.calls.some((c) => c.url.startsWith("https://en.wikipedia.org/api/rest_v1/page/html/Python")));
+    assert.ok(html.includes('href="/lang/en/w/load.php?lang=en&amp;modules=skins.vector.styles&amp;only=styles&amp;skin=vector-2022"'));
+    assert.ok(html.includes('<html class="client-nojs skin-vector-2022" lang="en"'));
+    assert.ok(mock.calls.some((c) => c.url === "https://en.wikipedia.org/wiki/Python"));
   });
 });
 
@@ -255,6 +327,12 @@ test("媒体代理：透传类型、支持 Range、拒绝非白名单主机", as
     assert.equal(call.init.headers.Range, "bytes=0-3");
     assert.match(call.init.headers["User-Agent"], /WikipediaLiveMirror/);
 
+    // 数学公式等 wikimedia.org REST 媒体走代理；非媒体路径被拒绝
+    const mathCallBefore = mock.calls.length;
+    const mathBlocked = await handleRequest(new Request(`${ORIGIN}/media/wikimedia.org/wiki/Python`), {}, makeCtx());
+    assert.equal(mathBlocked.status, 404);
+    assert.equal(mock.calls.length, mathCallBefore, "wikimedia.org 非 REST 媒体路径不应发起上游请求");
+
     const before = mock.calls.length;
     const blocked = await handleRequest(new Request(`${ORIGIN}/media/evil.example.com/a.png`), {}, makeCtx());
     assert.equal(blocked.status, 404);
@@ -280,30 +358,55 @@ test("/w/ 资源代理：CSS 会重写 url()", async () => {
   });
 });
 
-test("搜索页：渲染结果并链接到镜像条目", async () => {
+test("搜索页：直出原生搜索结果并链接到镜像条目", async () => {
   const mock = makeFetch(standardRoutes());
   await withFetch(mock, async () => {
     const res = await handleRequest(new Request(`${ORIGIN}/search?q=Python`), {}, makeCtx());
     assert.equal(res.status, 200);
     const html = await res.text();
+    assert.ok(html.includes('class="skin-vector skin-vector-2022 mediawiki special-search"'));
     assert.ok(html.includes('href="/wiki/Python"'));
     assert.ok(html.includes("Python 编程语言"));
-    assert.ok(mock.calls.some((c) => c.url.includes("srsearch=Python")));
+    assert.ok(html.includes('action="/search"'));
+    assert.ok(html.includes('name="q" value="Python"'));
+    assert.ok(mock.calls.some((c) => c.url.includes("title=Special:Search") && c.url.includes("search=Python")));
   });
 });
 
-test("首页：聚合 feed 并把缩略图重写到 /media", async () => {
+test("搜索上游不可用时回退到内置搜索页", async () => {
+  const mock = makeFetch([
+    { match: (u) => u.includes("Special:Search"), respond: () => ({ status: 500, body: "down" }) },
+    {
+      match: (u) => u.startsWith("https://zh.wikipedia.org/w/api.php?action=query&list=search"),
+      respond: () => ({
+        status: 200,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ query: { search: [{ title: "Python", snippet: "Python 编程语言", timestamp: "2027-01-01T00:00:00Z" }] } }),
+      }),
+    },
+  ]);
+  await withFetch(mock, async () => {
+    const res = await handleRequest(new Request(`${ORIGIN}/search?q=Python`), {}, makeCtx());
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    assert.ok(html.includes('page-search'));
+    assert.ok(html.includes('href="/wiki/Python"'));
+  });
+});
+
+test("首页：直出维基百科原生首页并把图片重写到 /media", async () => {
   const mock = makeFetch(standardRoutes());
   await withFetch(mock, async () => {
     const res = await handleRequest(new Request(`${ORIGIN}/`), {}, makeCtx());
     assert.equal(res.status, 200);
     const html = await res.text();
+    assert.ok(html.includes('class="skin-vector skin-vector-2022 mediawiki page-Main_Page"'));
+    assert.ok(html.includes("<h1 class=\"firstHeading\">维基百科</h1>"));
     assert.ok(html.includes("今日特色条目"));
-    assert.ok(html.includes("每日图片"));
-    assert.ok(html.includes("今日热门条目"));
-    assert.ok(html.includes("历史上的今天"));
+    assert.ok(html.includes('href="/wiki/Python"'));
     assert.ok(html.includes('src="/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/320px-Example.jpg"'));
     assert.ok(!html.includes('src="https://upload.wikimedia.org'));
+    assert.ok(mock.calls.some((c) => c.url === "https://zh.wikipedia.org/"));
   });
 });
 
@@ -333,14 +436,14 @@ test("边缘缓存：二次请求命中缓存，?refresh=1 绕过缓存", async 
       const r2 = await handleRequest(new Request(`${ORIGIN}/wiki/Python`), {}, makeCtx());
       assert.equal(r2.headers.get("x-mirror-cache"), "HIT");
       await r2.text();
-      assert.equal(mock.calls.filter((c) => c.url.includes("/page/html/Python")).length, 1);
+      assert.equal(mock.calls.filter((c) => c.url === "https://zh.wikipedia.org/wiki/Python").length, 1);
 
       const ctx3 = makeCtx();
       const r3 = await handleRequest(new Request(`${ORIGIN}/wiki/Python?refresh=1`), {}, ctx3);
       await ctx3.flush();
       assert.equal(r3.headers.get("x-mirror-cache"), "BYPASS");
       await r3.text();
-      assert.equal(mock.calls.filter((c) => c.url.includes("/page/html/Python")).length, 2);
+      assert.equal(mock.calls.filter((c) => c.url === "https://zh.wikipedia.org/wiki/Python").length, 2);
     });
   } finally {
     uninstallCache();
