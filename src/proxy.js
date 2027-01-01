@@ -88,9 +88,33 @@ export function normalizeMediaType(rawType, path = "") {
   return MIME_BY_EXT[ext] || raw || "application/octet-stream";
 }
 
-/** 固定发给上游的 Accept：不转发客户端（Safari 会带 image/avif）的协商结果，统一取通用格式 */
+/**
+ * 固定发给上游的 Accept：不转发客户端协商结果，并且明确拒绝 WebP / AVIF / JPEG XL。
+ * 维基媒体缩略图会根据 Accept 返回 WebP/AVIF 等新格式，旧款 iPad Safari 无法解码，
+ * 表现为“原图能打开、页面里的缩略图全是空白”；这里强制上游返回 JPEG/PNG/GIF/SVG。
+ */
 const MEDIA_ACCEPT =
-  "image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/*;q=0.8,video/*;q=0.7,audio/*;q=0.6,*/*;q=0.5";
+  "image/jpeg,image/png,image/gif,image/svg+xml,image/x-icon,image/tiff;q=0.8,image/webp;q=0,image/avif;q=0,image/jxl;q=0,video/*;q=0.5,audio/*;q=0.5,*/*;q=0.1";
+
+/** 兜底重试用的最严格 Accept（不含任何通配符，杜绝格式协商） */
+const STRICT_IMAGE_ACCEPT = "image/jpeg,image/png,image/gif,image/svg+xml";
+
+/** 镜像内部缓存版本参数，仅用于浏览器/CDN 缓存分桶，转发上游前会剥掉 */
+function stripMirrorParams(search) {
+  if (!search) return "";
+  const raw = String(search).replace(/^\?/, "");
+  if (!raw) return "";
+  const params = new URLSearchParams(raw);
+  params.delete("mwv");
+  const rest = params.toString();
+  return rest ? `?${rest}` : "";
+}
+
+/** 上游是否对缩略图做了现代格式协商（旧 Safari 无法解码） */
+function isModernNegotiatedImage(response) {
+  const ct = String(response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  return ct === "image/webp" || ct === "image/avif" || ct === "image/jxl";
+}
 
 export async function handleMedia(request, env = {}, rest, search = "", fetchImpl = fetch) {
   const { host, path } = splitMediaPath(rest);
@@ -105,7 +129,7 @@ export async function handleMedia(request, env = {}, rest, search = "", fetchImp
     return plain(404, `Media path not allowed for host: ${host}`);
   }
 
-  const target = `https://${host}${path}${search || ""}`;
+  const target = `https://${host}${path}${stripMirrorParams(search)}`;
   const defaultLang = (env.MIRROR_LANG || DEFAULT_LANG).toLowerCase();
 
   const primaryReferer = mediaReferer(host, path, defaultLang);
@@ -132,14 +156,18 @@ export async function handleMedia(request, env = {}, rest, search = "", fetchImp
   let upstream;
   try {
     upstream = await fetchImpl(target, { ...fetchOptions, headers });
-    if (isRetryableStatus(upstream.status)) {
-      // 维基媒体 2026 年起对媒体请求限制很严：换一个 Referer 再试一次
+    const retryable = isRetryableStatus(upstream.status);
+    const negotiated = !retryable && isModernNegotiatedImage(upstream) && /\.(jpe?g|png|gif|svg)$/i.test(path);
+    if (retryable || negotiated) {
       try {
         await upstream.body?.cancel?.();
       } catch {
         /* ignore */
       }
-      const retryHeaders = { ...headers, Referer: fallbackReferer };
+      // 限流时换一个 Referer 重试；格式协商成 WebP/AVIF 时改用最严格 Accept 重试
+      const retryHeaders = negotiated
+        ? { ...headers, Accept: STRICT_IMAGE_ACCEPT, Referer: primaryReferer }
+        : { ...headers, Referer: fallbackReferer };
       upstream = await fetchImpl(target, { ...fetchOptions, headers: retryHeaders });
     }
   } catch (err) {

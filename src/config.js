@@ -3,7 +3,10 @@
  * 所有模块共享这里的常量，避免把域名散落在各处。
  */
 
-export const VERSION = "1.2.1";
+export const VERSION = "1.2.2";
+
+/** 媒体 URL 缓存版本号：改写后的媒体地址带 ?mwv=2，用于绕开浏览器/CDN 里缓存的旧缩略图响应 */
+export const MEDIA_VERSION = 2;
 
 /** 默认站点语言（可用环境变量 MIRROR_LANG 覆盖） */
 export const DEFAULT_LANG = "zh";
