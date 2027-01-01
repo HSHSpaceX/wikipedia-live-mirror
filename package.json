@@ -1,0 +1,37 @@
+{
+  "name": "wikipedia-live-mirror",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "实时维基百科只读镜像：部署在 Cloudflare Pages / Workers 上，零依赖、零存储，图片与媒体全部经边缘代理。",
+  "license": "MIT",
+  "author": "HSHSpaceX",
+  "homepage": "https://github.com/HSHSpaceX/wikipedia-live-mirror#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HSHSpaceX/wikipedia-live-mirror.git"
+  },
+  "bugs": {
+    "url": "https://github.com/HSHSpaceX/wikipedia-live-mirror/issues"
+  },
+  "keywords": [
+    "wikipedia",
+    "mirror",
+    "cloudflare-pages",
+    "cloudflare-workers",
+    "parsoid",
+    "proxy"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node scripts/dev-server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:watch": "node --test --watch test/*.test.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "deploy": "wrangler pages deploy",
+    "preview": "wrangler pages dev"
+  },
+  "devDependencies": {}
+}

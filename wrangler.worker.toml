@@ -1,0 +1,18 @@
+# 可选：把同一份代码作为独立 Cloudflare Worker 部署
+#   npx wrangler deploy --config wrangler.worker.toml
+# 推荐优先使用 Cloudflare Pages（根目录 wrangler.toml），二者共用 src/ 下的全部代码。
+name = "wikipedia-live-mirror"
+main = "src/worker.js"
+compatibility_date = "2025-01-01"
+
+# 静态资源（public/assets）通过 ASSETS 绑定提供，由 src/app.js 显式读取
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[vars]
+MIRROR_LANG = "zh"
+MIRROR_TTL_ARTICLE = "300"
+MIRROR_TTL_HOME = "600"
+MIRROR_TTL_SEARCH = "120"
+MIRROR_REMOTE_CSS = "0"
