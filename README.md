@@ -5,6 +5,7 @@
 [![Cloudflare Pages](https://img.shields.io/badge/deploy-Cloudflare%20Pages-F38020?logo=cloudflare&logoColor=white)](https://pages.cloudflare.com/)
 
 一个**开源、零依赖、零存储**的维基百科实时只读镜像：把仓库连接到 Cloudflare Pages 即可上线。  
+默认**直出维基百科原生界面（Vector 2022 皮肤）**：抓取维基百科完整页面 HTML，保留原生导航栏、目录、样式表与排版，只把链接与资源改写到镜像路由。  
 条目内容在边缘节点实时向维基百科获取，**图片、SVG、数学公式、音频、视频、内联样式全部经镜像自己的 `/media` 代理加载**，因此在无法直连 `upload.wikimedia.org` 的网络环境里也能正常显示。
 
 > 本项目与维基媒体基金会（Wikimedia Foundation）无关。所有内容来自维基百科，文字与媒体遵循 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.zh) 许可，页面底部已保留署名与来源。
@@ -19,9 +20,10 @@
 - **零存储**：不用 KV、D1、R2；只用 Cloudflare Cache API 做边缘缓存。
 - **多端点回退**：条目 HTML 依次尝试 `api/rest_v1/page/html` → `w/rest.php/v1/page/.../html` → `action=parse`，任一可用即可阅读。
 - **多语言 / 姐妹项目**：默认 `zh`，支持 `/lang/en/wiki/...`、`/lang/commons/wiki/File:...` 等；条目里的跨语言链接自动改写到镜像内部。
-- **首页聚合**：今日特色条目、每日图片、最受关注、历史上的今天（来自维基官方 feed API）。
+- **首页聚合（回退模式）**：原生首页抓取失败时退回今日特色条目、每日图片、最受关注、历史上的今天（来自维基官方 feed API）。
 - **安全加固**：剥离上游 `<script>`、事件处理器、`<base>`、`<link>`；页面零客户端 JS，并下发 `script-src 'none'` 的 CSP。
-- **干净阅读界面**：内置参考 Vector 2022 的样式表（桌面 / 移动端自适应），无需加载维基原始皮肤 CSS。
+- **原生界面（默认）**：条目页、首页、搜索页直接使用维基百科完整页面 HTML 与 Vector 2022 原生样式表（经 `/w/load.php` 代理），保留原生顶栏、搜索框、侧边栏、目录与页脚；原生样式表里的字体、图标、背景图也会自动改写。
+- **精简读页回退**：原生页面抓取失败时自动回退到 Parsoid 精简读页；也可用 `MIRROR_UI=classic` 强制使用内置精简界面。
 
 ---
 
@@ -33,11 +35,11 @@
   ▼
 Cloudflare Pages（边缘）
   ├─ /assets/*          静态资源：mirror.css / logo.svg / favicon.svg（经 ASSETS 绑定）
-  ├─ /                   首页：聚合维基 feed API（缓存 10 分钟）
-  ├─ /wiki/<标题>        条目页：Parsoid HTML → 重写链接/图片/样式 → 套上镜像外壳（缓存 5 分钟）
-  ├─ /search?q=          搜索结果页（MediaWiki list=search）
-  ├─ /media/<host>/<path> 媒体代理：upload.wikimedia.org / maps.wikimedia.org（白名单，缓存 30 天）
-  ├─ /w/<path>           wiki 静态资源 / 样式表代理（CSS 里的 url() 会被重写）
+  ├─ /                   首页：直出维基百科原生首页（缓存 10 分钟）
+  ├─ /wiki/<标题>        条目页：原生完整 HTML（Vector 2022）→ 重写链接/媒体/样式表 → 直出（缓存 5 分钟）
+  ├─ /search?q=          搜索结果页：直出原生 Special:Search 页面（缓存 2 分钟）
+  ├─ /media/<host>/<path> 媒体代理：upload.wikimedia.org / maps.wikimedia.org / wikimedia.org REST 媒体（白名单，缓存 30 天）
+  ├─ /w/<path>           wiki 静态资源 / 样式表代理（load.php、skins、static 等，CSS 里的 url() 会被重写）
   └─ /healthz            健康检查（返回版本号）
   │
   ├──► zh.wikipedia.org / en.wikipedia.org …   （条目、搜索、feed、随机条目）
@@ -46,8 +48,8 @@ Cloudflare Pages（边缘）
 
 核心流程只有三步：
 
-1. `src/upstream.js` 拉取 Parsoid HTML（多端点回退）。
-2. `src/html.js` + `src/urls.js` + `src/css.js` 把 HTML/CSS 里所有维基媒体地址改写为镜像路由：
+1. `src/upstream.js` 拉取维基百科原生完整页面 HTML；失败时回退到 Parsoid 多端点（`src/upstream.js` → `src/html.js` 精简读页）。
+2. `src/native.js` + `src/html.js` + `src/urls.js` + `src/css.js` 把 HTML/CSS 里所有维基媒体地址改写为镜像路由，并保留原生 Vector 2022 的外壳与样式表：
    - `./条目` → `/wiki/条目`
    - `//upload.wikimedia.org/a/b.jpg 1.5x` → `/media/upload.wikimedia.org/a/b.jpg 1.5x`
    - `//en.wikipedia.org/wiki/X` → `/lang/en/wiki/X`
@@ -100,10 +102,11 @@ BASE_URL=https://<你的域名> npm run smoke
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `MIRROR_LANG` | `zh` | 默认镜像语言（`zh`、`en`…，或 `commons`、`wiktionary` 等姐妹项目代号） |
+| `MIRROR_UI` | `native` | `native` = 直出维基百科原生 Vector 2022 界面；`classic` = 使用内置精简读页 |
 | `MIRROR_TTL_ARTICLE` | `300` | 条目 HTML 边缘缓存秒数；`0` = 不缓存、每次回源（更实时，但请求更多） |
 | `MIRROR_TTL_HOME` | `600` | 首页缓存秒数 |
 | `MIRROR_TTL_SEARCH` | `120` | 搜索页缓存秒数 |
-| `MIRROR_REMOTE_CSS` | `0` | 设为 `1` 时额外加载并代理维基百科原始 `load.php` 样式表（更接近原生外观，但请求更多） |
+| `MIRROR_REMOTE_CSS` | `0` | 仅 `MIRROR_UI=classic` 时生效：设为 `1` 时额外加载并代理维基百科原始 `load.php` 样式表 |
 | `MIRROR_UA` | 项目默认 UA | 覆盖请求维基百科时使用的 User-Agent。**建议改成带你自己域名/邮箱的 UA**，符合[维基媒体 UA 政策](https://meta.wikimedia.org/wiki/User-Agent_policy) |
 | `MIRROR_ACCEPT_LANGUAGE` | `zh-CN,zh;q=0.9,en;q=0.8` | 上游 `Accept-Language`（影响中文简繁转换等） |
 | `UPSTREAM_TIMEOUT_MS` | `9000` | 单次上游请求超时毫秒数 |
@@ -123,8 +126,8 @@ BASE_URL=https://<你的域名> npm run smoke
 | `GET /lang/:lang/wiki/:title` | 指定语言的条目页 / 文件页 |
 | `GET /wiki/Special:Random` | 302 跳转到随机条目 |
 | `GET /search?q=关键词` | 搜索结果页 |
-| `GET /media/:host/*` | 媒体代理（仅 `upload.wikimedia.org`、`maps.wikimedia.org`） |
-| `GET /w/*` | wiki 静态资源 / 样式表代理（`load.php`、`resources/`、`skins/` 等） |
+| `GET /media/:host/*` | 媒体代理（`upload.wikimedia.org`、`maps.wikimedia.org`，以及 `wikimedia.org` 的 `/api/rest_v1/media/`） |
+| `GET /w/*` | wiki 静态资源 / 样式表代理（`load.php`、`resources/`、`skins/`、`static/` 等） |
 | `GET /healthz` | 健康检查（JSON，含版本号） |
 | `GET /robots.txt` | 爬虫规则 |
 
@@ -162,7 +165,7 @@ BASE_URL=https://xxx.pages.dev npm run smoke # 检查已部署站点
 
 ## 为什么图片/媒体能正确显示？
 
-Parsoid 输出的 HTML 里，媒体地址有多种形态，本项目逐一处理：
+上游页面（原生完整 HTML 或 Parsoid 片段）里的媒体地址有多种形态，本项目逐一处理：
 
 | 位置 | 原始写法 | 重写后 |
 | --- | --- | --- |
@@ -176,7 +179,7 @@ Parsoid 输出的 HTML 里，媒体地址有多种形态，本项目逐一处理
 
 媒体代理的行为：
 
-- 只允许 `upload.wikimedia.org`、`maps.wikimedia.org` 两个主机（白名单，杜绝开放代理）。
+- 只允许 `upload.wikimedia.org`、`maps.wikimedia.org` 以及 `wikimedia.org` 的 `/api/rest_v1/media/` 路径（数学公式等，白名单杜绝开放代理）。
 - 透传 `Content-Type`、`ETag`、`Content-Range`、`Accept-Ranges` 等响应头，支持 `Range` 请求（视频拖动进度条）。
 - 浏览器缓存 7 天 + 边缘缓存 30 天（`cf.cacheEverything`），重复图片不再回源。
 - 带合规 User-Agent 与 `Referer` 请求上游。
@@ -191,7 +194,8 @@ Parsoid 输出的 HTML 里，媒体地址有多种形态，本项目逐一处理
 ├── src/
 │   ├── app.js                # 路由与业务编排
 │   ├── config.js             # 版本、语言/站点映射、TTL、白名单
-│   ├── upstream.js           # 上游请求：UA、超时、Parsoid 多端点回退
+│   ├── upstream.js           # 上游请求：UA、超时、原生页面抓取与 Parsoid 多端点回退
+│   ├── native.js             # 维基百科原生完整 HTML（Vector 2022）重写与直出
 │   ├── html.js               # HTML 解析与正文重写
 │   ├── urls.js               # URL 映射与 srcset 重写
 │   ├── css.js                # CSS url()/@import 重写
@@ -219,11 +223,11 @@ Parsoid 输出的 HTML 里，媒体地址有多种形态，本项目逐一处理
 
 - **只读**：不支持编辑、登录、讨论页等写操作。
 - **特殊页面**：`Special:Random` 支持；`Special:RecentChanges` 等动态特殊页面暂不镜像（会给出说明页）。
-- **无客户端 JS**：折叠框默认展开，交互式小工具不可用；部分依赖 JS 的模板会退化为静态样式。
+- **无客户端 JS**：原生界面的样式与静态结构完整保留，但折叠框、下拉菜单、搜索联想、目录收起等依赖 JS 的交互不可用（原生 `client-nojs` 样式会给出无 JS 版式）。
 - **依赖上游可达性**：Cloudflare 边缘节点需要能访问 `*.wikipedia.org` 与 `upload.wikimedia.org`。如果上游限流/维护，条目页会返回 502 友好提示页。
 - **合规使用**：请遵守维基媒体[使用条款](https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use/zh) 与 UA 政策，不要高频滥用；公共部署建议设置带自己联系方式的 `MIRROR_UA`。
 - **简繁转换**：由上游根据 `Accept-Language` 返回；可通过 `MIRROR_ACCEPT_LANGUAGE` 调整。
-- `MIRROR_REMOTE_CSS=1` 时页面会额外请求维基原始样式表；如果上游样式切换导致版面异常，改回 `0` 即可。
+- 原生界面依赖上游 `load.php` 样式表与原生 HTML 结构；如果上游改版导致版面异常，可设置 `MIRROR_UI=classic` 切回内置精简读页。
 
 ---
 
