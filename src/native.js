@@ -54,7 +54,7 @@ function rewriteHead(head, ctx) {
 
   const extras = [
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    '<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">',
+    '<link rel="icon" href="/assets/favicon.svg?v=w-2027" type="image/svg+xml">',
   ];
   if (!/<meta\b[^>]*charset=/i.test(out)) extras.unshift('<meta charset="utf-8">');
   return `${extras.join("\n")}\n${out.trim()}`;
