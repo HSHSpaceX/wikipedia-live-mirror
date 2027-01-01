@@ -183,7 +183,7 @@ test("Special:Random 跟随上游 302 重定向", async () => {
   await withFetch(mock, async () => {
     const res = await handleRequest(new Request(`${ORIGIN}/wiki/Special:Random`), {}, makeCtx());
     assert.equal(res.status, 302);
-    assert.equal(res.headers.get("location"), "/wiki/Python");
+    assert.equal(res.headers.get("location"), `${ORIGIN}/wiki/Python`);
     const call = mock.calls.find((c) => c.url.includes("Special:Random"));
     assert.equal(call.init.redirect, "manual");
   });
