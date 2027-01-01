@@ -3,7 +3,7 @@
  *  - /media/<host>/<path>：代理 upload.wikimedia.org 等白名单媒体主机（图片、SVG、音频、视频，支持 Range）
  *  - /w/<path>：代理当前 wiki 的 /w/ 静态资源（load.php 样式、皮肤图片、字体），CSS 会做 url() 重写
  */
-import { MEDIA_HOSTS, hostForLang, DEFAULT_LANG, TTL } from "./config.js";
+import { MEDIA_HOSTS, MEDIA_HOST_PREFIXES, hostForLang, DEFAULT_LANG, TTL } from "./config.js";
 import { upstreamHeaders } from "./upstream.js";
 import { rewriteCss } from "./css.js";
 
@@ -36,6 +36,10 @@ export async function handleMedia(request, env = {}, rest, search = "", fetchImp
   }
   if (!path.startsWith("/") || path.includes("..") || path.includes("//") || !SAFE_MEDIA_PATH_RE.test(path)) {
     return plain(400, "Bad media path");
+  }
+  const prefixes = MEDIA_HOST_PREFIXES[host];
+  if (prefixes && !prefixes.some((p) => path.startsWith(p))) {
+    return plain(404, `Media path not allowed for host: ${host}`);
   }
 
   const target = `https://${host}${path}${search || ""}`;
@@ -103,7 +107,11 @@ export async function handleWikiAsset(request, env = {}, lang, subPath, search =
     return plain(400, "Invalid language");
   }
 
-  const target = `https://${host}/w/${clean}${search || ""}`;
+  // 上游 /static/ 不在 /w/ 下（例如 /static/images/icons/wikipedia.png），
+  // 但镜像统一挂在 /w/static/... 路由下，这里还原成上游真实路径。
+  const target = clean.startsWith("static/")
+    ? `https://${host}/${clean}${search || ""}`
+    : `https://${host}/w/${clean}${search || ""}`;
   const headers = upstreamHeaders(env, {
     Accept: request.headers.get("accept") || "*/*",
     Referer: `${host}/`,

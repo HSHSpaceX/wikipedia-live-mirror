@@ -40,6 +40,15 @@ function mapCssUrl(raw, ctx, base) {
   }
   if (raw.startsWith("/")) {
     if (raw.startsWith("/media/")) return raw;
+    // 上游 /static/、/resources/、/skins/、/extensions/ 统一走镜像的 /w/ 代理
+    if (
+      raw.startsWith("/static/") ||
+      raw.startsWith("/resources/") ||
+      raw.startsWith("/skins/") ||
+      raw.startsWith("/extensions/")
+    ) {
+      return `${base}/w/${raw.slice(1)}`;
+    }
     return base + raw;
   }
   // 相对路径（如 images/xxx.png）：保持原样，浏览器会相对当前样式表地址解析，

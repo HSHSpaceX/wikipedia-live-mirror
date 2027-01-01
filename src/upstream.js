@@ -42,6 +42,34 @@ export function articleEndpoints(lang, title) {
 }
 
 /**
+ * 抓取维基百科完整页面 HTML（带原生 Vector 2022 皮肤）。
+ *   - title：条目标题，请求 https://<host>/wiki/<title>
+ *   - path：直接指定上游路径（例如首页 "/"、搜索 "/w/index.php?title=Special:Search&search=..."）
+ */
+export async function fetchNativePage({ lang, title = "", path = "", env = {}, fetchImpl = fetch }) {
+  const host = hostForLang(lang);
+  const timeout = Number(env.UPSTREAM_TIMEOUT_MS) || 9000;
+  const url = path
+    ? `https://${host}${path}`
+    : `https://${host}/wiki/${encodeURIComponent(String(title).replace(/ /g, "_"))}`;
+  const headers = upstreamHeaders(env, { Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8" });
+  try {
+    const res = await timedFetch(url, { headers, redirect: "follow" }, timeout, fetchImpl);
+    if (res.status === 404) return { notFound: true, status: 404 };
+    const contentType = (res.headers.get("content-type") || "").toLowerCase();
+    if (res.ok && (contentType.includes("text/html") || contentType === "")) {
+      const html = await res.text();
+      if (html && /<html[\s>]/i.test(html) && /<body[\s>]/i.test(html)) {
+        return { ok: true, native: true, html, host, lang, url };
+      }
+    }
+    return { error: `native ${res.status}`, status: 502 };
+  } catch (err) {
+    return { error: `native ${err?.name === "AbortError" ? "timeout" : err?.message || err}`, status: 502 };
+  }
+}
+
+/**
  * 获取条目解析后的 HTML。
  * 返回：
  *   { ok: true, html, host, lang, title, endpoint, fragment, displayTitle? }

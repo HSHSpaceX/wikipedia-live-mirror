@@ -3,7 +3,7 @@
  * 所有模块共享这里的常量，避免把域名散落在各处。
  */
 
-export const VERSION = "1.0.0";
+export const VERSION = "1.1.0";
 
 /** 默认站点语言（可用环境变量 MIRROR_LANG 覆盖） */
 export const DEFAULT_LANG = "zh";
@@ -27,7 +27,12 @@ export const PROJECT_HOSTS = {
 };
 
 /** 允许通过 /media/<host>/... 代理的媒体主机（只读、白名单） */
-export const MEDIA_HOSTS = new Set(["upload.wikimedia.org", "maps.wikimedia.org"]);
+export const MEDIA_HOSTS = new Set(["upload.wikimedia.org", "maps.wikimedia.org", "wikimedia.org"]);
+
+/** 部分主机只允许代理特定路径（wikimedia.org 只代理 REST 媒体，如数学公式 SVG） */
+export const MEDIA_HOST_PREFIXES = {
+  "wikimedia.org": ["/api/rest_v1/media/"],
+};
 
 /** 标题长度上限，防止构造超长请求 */
 export const MAX_TITLE_LENGTH = 512;

@@ -125,6 +125,26 @@ export function mapUrl(raw, ctx) {
   }
   if (u.startsWith("/")) {
     if (u.startsWith("/media/")) return u;
+    if (u.startsWith("/w/index.php")) {
+      // 原生页面大量使用 /w/index.php?title=...（历史、编辑等），统一转成只读条目路由
+      const hashIdx = u.indexOf("#");
+      const hash = hashIdx === -1 ? "" : u.slice(hashIdx);
+      const withoutHash = hashIdx === -1 ? u : u.slice(0, hashIdx);
+      const qIdx = withoutHash.indexOf("?");
+      const p = qIdx === -1 ? withoutHash : withoutHash.slice(0, qIdx);
+      const q = qIdx === -1 ? "" : withoutHash.slice(qIdx);
+      return mapWikiPath(p, q, base) + hash;
+    }
+    if (u.startsWith("/static/") || u.startsWith("/resources/")) {
+      // 原生页面的 /static/ 图片、字体等统一挂到 /w/ 代理下
+      const hashIdx = u.indexOf("#");
+      const hash = hashIdx === -1 ? "" : u.slice(hashIdx);
+      const withoutHash = hashIdx === -1 ? u : u.slice(0, hashIdx);
+      const qIdx = withoutHash.indexOf("?");
+      const p = qIdx === -1 ? withoutHash : withoutHash.slice(0, qIdx);
+      const q = qIdx === -1 ? "" : withoutHash.slice(qIdx);
+      return mapWikiPath(p, q, base) + hash;
+    }
     if (u.startsWith("/wiki/") || u.startsWith("/w/") || u === "/") {
       // 已经是我们自己的站内路径（例如 CSS 里的 /w/resources/...）
       return `${base}${u}`;
