@@ -1,0 +1,75 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mapUrl, rewriteSrcset, decodeEntities, escapeHtml, stripTags } from "../src/urls.js";
+
+const zhCtx = { lang: "zh", host: "zh.wikipedia.org", defaultLang: "zh" };
+const enCtx = { lang: "en", host: "en.wikipedia.org", defaultLang: "zh" };
+
+test("站内相对链接映射到 /wiki", () => {
+  assert.equal(mapUrl("./吉多·范罗苏姆", zhCtx), "/wiki/吉多·范罗苏姆");
+  assert.equal(mapUrl("./Python#cite_note-1", zhCtx), "/wiki/Python#cite_note-1");
+  assert.equal(mapUrl("./File:Example.jpg", zhCtx), "/wiki/File:Example.jpg");
+});
+
+test("非默认语言加 /lang 前缀", () => {
+  assert.equal(mapUrl("./Foo", enCtx), "/lang/en/wiki/Foo");
+  assert.equal(mapUrl("/wiki/Foo", enCtx), "/lang/en/wiki/Foo");
+  assert.equal(mapUrl("/w/load.php?modules=a", enCtx), "/lang/en/w/load.php?modules=a");
+  assert.equal(mapUrl("//en.wikipedia.org/wiki/Foo", enCtx), "/lang/en/wiki/Foo");
+});
+
+test("媒体 URL 映射到 /media 代理", () => {
+  const thumb = "//upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/220px-Example.jpg";
+  assert.equal(mapUrl(thumb, zhCtx), "/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/220px-Example.jpg");
+  assert.equal(
+    mapUrl("https://upload.wikimedia.org/wikipedia/commons/a/b.svg?download=1", zhCtx),
+    "/media/upload.wikimedia.org/wikipedia/commons/a/b.svg?download=1",
+  );
+  assert.equal(mapUrl("//maps.wikimedia.org/img/osm.png", zhCtx), "/media/maps.wikimedia.org/img/osm.png");
+});
+
+test("当前站点与跨语言/姐妹项目链接", () => {
+  assert.equal(mapUrl("//zh.wikipedia.org/wiki/Python", zhCtx), "/wiki/Python");
+  assert.equal(mapUrl("https://zh.wikipedia.org/wiki/Python", zhCtx), "/wiki/Python");
+  assert.equal(mapUrl("https://zh.wikipedia.org/w/index.php?title=Python&action=edit", zhCtx), "/wiki/Python");
+  assert.equal(mapUrl("//en.wikipedia.org/wiki/China", zhCtx), "/lang/en/wiki/China");
+  assert.equal(mapUrl("https://commons.wikimedia.org/wiki/File:Example.jpg", zhCtx), "/lang/commons/wiki/File:Example.jpg");
+});
+
+test("锚点、特殊协议与外部链接保持不变", () => {
+  assert.equal(mapUrl("#cite_note-1", zhCtx), "#cite_note-1");
+  assert.equal(mapUrl("mailto:someone@example.com", zhCtx), "mailto:someone@example.com");
+  assert.equal(mapUrl("javascript:alert(1)", zhCtx), "javascript:alert(1)");
+  assert.equal(mapUrl("data:image/png;base64,AAAA", zhCtx), "data:image/png;base64,AAAA");
+  assert.equal(mapUrl("https://www.python.org/", zhCtx), "https://www.python.org/");
+  assert.equal(mapUrl("", zhCtx), "");
+});
+
+test("HTML 实体在映射前被解码并保留查询参数", () => {
+  assert.equal(
+    mapUrl("//upload.wikimedia.org/a.png?x=1&amp;y=2", zhCtx),
+    "/media/upload.wikimedia.org/a.png?x=1&y=2",
+  );
+});
+
+test("srcset 重写：多候选 + 文件名带逗号不误切", () => {
+  const srcset =
+    "//upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/330px-Example.jpg 1.5x, //upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/440px-Example.jpg 2x";
+  assert.equal(
+    rewriteSrcset(srcset, zhCtx),
+    "/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/330px-Example.jpg 1.5x, /media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/440px-Example.jpg 2x",
+  );
+
+  const comma =
+    "//upload.wikimedia.org/wikipedia/commons/thumb/1/1a/Foo,_bar.jpg/220px-Foo,_bar.jpg 1.5x, //upload.wikimedia.org/wikipedia/commons/thumb/1/1a/Foo,_bar.jpg/330px-Foo,_bar.jpg 2x";
+  const out = rewriteSrcset(comma, zhCtx);
+  assert.equal(out.split(", ").length, 2);
+  assert.ok(out.startsWith("/media/upload.wikimedia.org/wikipedia/commons/thumb/1/1a/Foo,_bar.jpg/220px-Foo,_bar.jpg 1.5x"));
+  assert.ok(out.endsWith("/media/upload.wikimedia.org/wikipedia/commons/thumb/1/1a/Foo,_bar.jpg/330px-Foo,_bar.jpg 2x"));
+});
+
+test("实体编解码与去标签", () => {
+  assert.equal(decodeEntities("a &amp; b &#x4e2d;"), "a & b 中");
+  assert.equal(escapeHtml(`<a href="x">'&`), "&lt;a href=&quot;x&quot;&gt;&#39;&amp;");
+  assert.equal(stripTags("<span class=\"searchmatch\">Python</span> &amp; 编程"), "Python & 编程");
+});
