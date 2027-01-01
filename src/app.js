@@ -342,6 +342,11 @@ async function handleArticle(request, env, ctx, lang, defaultLang, rawTitle, url
     return handleRandom(request, env, lang, defaultLang);
   }
 
+  // 搜索特殊页（/wiki/Special:Search，搜索图标与旧链接会指向这里）交给 /search 处理
+  if (/^(Special|特殊):(Search|搜索)$/i.test(title)) {
+    return handleSearchPage(request, env, ctx, lang, defaultLang, url, opts);
+  }
+
   const originalUrl = upstreamArticleUrl(lang, title);
 
   // 其他特殊页面（登录、创建账号、最近更改等）不镜像：极简 404 + 原站链接
@@ -458,11 +463,7 @@ async function handleSearchPage(request, env, ctx, lang, defaultLang, url, opts 
       headers: htmlHeaders({ noindex: true }),
     });
   }
-  const query = (url.searchParams.get("q") || "").trim().slice(0, 200);
-  if (!query) {
-    return new Response(renderSearchPage({ lang, defaultLang, query: "", results: [] }), { status: 200, headers: htmlHeaders({ noindex: true }) });
-  }
-
+  const query = (url.searchParams.get("q") || url.searchParams.get("search") || url.searchParams.get("query") || "").trim().slice(0, 200);
   const variant = cleanVariant(opts.variantOverride || url.searchParams.get("variant"), lang);
   const mobile = Boolean(opts.mobile);
   const ttl = withDefaultTTL(env, "search");
@@ -479,7 +480,7 @@ async function handleSearchPage(request, env, ctx, lang, defaultLang, url, opts 
       if (env.MIRROR_UI !== "classic") {
         const native = await fetchNativePage({
           lang,
-          path: `/w/index.php?title=Special:Search&search=${encodeURIComponent(query)}&fulltext=1${variant ? `&variant=${encodeURIComponent(variant)}` : ""}`,
+          path: `/w/index.php?title=Special:Search${query ? `&search=${encodeURIComponent(query)}&fulltext=1` : ""}${variant ? `&variant=${encodeURIComponent(variant)}` : ""}`,
           variant,
           mobile,
           env,
@@ -496,6 +497,12 @@ async function handleSearchPage(request, env, ctx, lang, defaultLang, url, opts 
             /* 回退到内置搜索页 */
           }
         }
+      }
+      if (!query) {
+        return new Response(renderSearchPage({ lang, defaultLang, query: "", results: [] }), {
+          status: 200,
+          headers: htmlHeaders({ noindex: true }),
+        });
       }
       try {
         const results = await fetchSearchResults({ lang, query, env });
