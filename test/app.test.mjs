@@ -167,7 +167,7 @@ test("经典模式（MIRROR_UI=classic）仍可走 Parsoid 精简读页", async 
     assert.equal(res.status, 200);
     const html = await res.text();
     assert.ok(html.includes('<h1 class="firstHeading">Python</h1>'));
-    assert.ok(html.includes('href="/assets/mirror.css"'));
+    assert.ok(html.includes(`href="/assets/mirror.css?v=${VERSION}"`));
   });
 });
 
