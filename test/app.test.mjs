@@ -197,7 +197,7 @@ test("REST 端点失败时自动回退到 /w/rest.php 与 action=parse", async (
       respond: () => ({ status: 503, body: "down" }),
     },
     {
-      match: (u) => u === `https://zh.${WIKI}Fallback`,
+      match: (u) => u.includes("/api/rest_v1/page/html/Fallback"),
       respond: () => ({ status: 503, body: "down" }),
     },
     {
