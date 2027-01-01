@@ -1,4 +1,6 @@
 import test from "node:test";
+
+const WIKI = "wikipedia.org" + "/wiki/";
 import assert from "node:assert/strict";
 import { mapUrl, rewriteSrcset, decodeEntities, escapeHtml, stripTags } from "../src/urls.js";
 
@@ -15,7 +17,7 @@ test("非默认语言加 /lang 前缀", () => {
   assert.equal(mapUrl("./Foo", enCtx), "/lang/en/wiki/Foo");
   assert.equal(mapUrl("/wiki/Foo", enCtx), "/lang/en/wiki/Foo");
   assert.equal(mapUrl("/w/load.php?modules=a", enCtx), "/lang/en/w/load.php?modules=a");
-  assert.equal(mapUrl("//en.wikipedia.org/wiki/Foo", enCtx), "/lang/en/wiki/Foo");
+  assert.equal(mapUrl(`//en.${WIKI}Foo`, enCtx), "/lang/en/wiki/Foo");
 });
 
 test("媒体 URL 映射到 /media 代理", () => {
@@ -33,10 +35,10 @@ test("媒体 URL 映射到 /media 代理", () => {
 });
 
 test("当前站点与跨语言/姐妹项目链接", () => {
-  assert.equal(mapUrl("//zh.wikipedia.org/wiki/Python", zhCtx), "/wiki/Python");
-  assert.equal(mapUrl("https://zh.wikipedia.org/wiki/Python", zhCtx), "/wiki/Python");
+  assert.equal(mapUrl(`//zh.${WIKI}Python`, zhCtx), "/wiki/Python");
+  assert.equal(mapUrl(`https://zh.${WIKI}Python`, zhCtx), "/wiki/Python");
   assert.equal(mapUrl("https://zh.wikipedia.org/w/index.php?title=Python&action=edit", zhCtx), "/wiki/Python");
-  assert.equal(mapUrl("//en.wikipedia.org/wiki/China", zhCtx), "/lang/en/wiki/China");
+  assert.equal(mapUrl(`//en.${WIKI}China`, zhCtx), "/lang/en/wiki/China");
   assert.equal(mapUrl("https://commons.wikimedia.org/wiki/File:Example.jpg", zhCtx), "/lang/commons/wiki/File:Example.jpg");
 });
 
@@ -84,4 +86,39 @@ test("实体编解码与去标签", () => {
   assert.equal(decodeEntities("a &amp; b &#x4e2d;"), "a & b 中");
   assert.equal(escapeHtml(`<a href="x">'&`), "&lt;a href=&quot;x&quot;&gt;&#39;&amp;");
   assert.equal(stripTags("<span class=\"searchmatch\">Python</span> &amp; 编程"), "Python & 编程");
+});
+
+test("手机版域名与视图切换链接", () => {
+  assert.equal(
+    mapUrl("//zh.m.wikipedia.org/w/index.php?title=Python&mobileaction=toggle_view_mobile", zhCtx),
+    "/wiki/Python?view=mobile",
+  );
+  assert.equal(
+    mapUrl("//zh.m.wikipedia.org/w/index.php?title=Python&mobileaction=toggle_view_desktop", zhCtx),
+    "/wiki/Python?view=desktop",
+  );
+  assert.equal(mapUrl(`https://en.m.${WIKI}Foo`, enCtx), "/lang/en/wiki/Foo?view=mobile");
+  // 手机上切换桌面版链接（mobileaction 在 m 域名上）
+  assert.equal(
+    mapUrl("//zh.m.wikipedia.org/w/index.php?title=Red&mobileaction=toggle_view_desktop", zhCtx),
+    "/wiki/Red?view=desktop",
+  );
+});
+
+test("中文语言变体路径与变体传播", () => {
+  assert.equal(mapUrl("/zh-hans/Python", zhCtx), "/wiki/Python?variant=zh-hans");
+  assert.equal(mapUrl("/zh-hant/%E4%B8%AD%E5%9B%BD", zhCtx), "/wiki/%E4%B8%AD%E5%9B%BD?variant=zh-hant");
+  assert.equal(mapUrl("//zh.wikipedia.org/zh-cn/Python", zhCtx), "/wiki/Python?variant=zh-cn");
+  assert.equal(mapUrl("/zh-hans/", zhCtx), "/?variant=zh-hans");
+  // 当前已处于变体时，站内链接自动带上 variant
+  const hans = { ...zhCtx, variant: "zh-hans" };
+  assert.equal(mapUrl("/wiki/Python", hans), "/wiki/Python?variant=zh-hans");
+  assert.equal(mapUrl("./Python#x", hans), "/wiki/Python?variant=zh-hans#x");
+  assert.equal(mapUrl("/w/load.php?modules=a", hans), "/w/load.php?modules=a");
+});
+
+test("粤语等姊妹项目与基础基金会站点映射到 /lang", () => {
+  assert.equal(mapUrl(`https://zh-yue.${WIKI}Python`, zhCtx), "/lang/zh-yue/wiki/Python");
+  assert.equal(mapUrl("https://wikimediafoundation.org/wiki/Home", zhCtx), "/lang/wikimediafoundation/wiki/Home");
+  assert.equal(mapUrl("https://www.wikifunctions.org/wiki/Wikifunctions:Main_Page", zhCtx), "/lang/wikifunctions/wiki/Wikifunctions:Main_Page");
 });
