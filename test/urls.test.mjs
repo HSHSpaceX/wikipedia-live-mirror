@@ -22,15 +22,15 @@ test("非默认语言加 /lang 前缀", () => {
 
 test("媒体 URL 映射到 /media 代理", () => {
   const thumb = "//upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/220px-Example.jpg";
-  assert.equal(mapUrl(thumb, zhCtx), "/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/220px-Example.jpg");
+  assert.equal(mapUrl(thumb, zhCtx), "/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/220px-Example.jpg?mwv=2");
   assert.equal(
     mapUrl("https://upload.wikimedia.org/wikipedia/commons/a/b.svg?download=1", zhCtx),
-    "/media/upload.wikimedia.org/wikipedia/commons/a/b.svg?download=1",
+    "/media/upload.wikimedia.org/wikipedia/commons/a/b.svg?download=1&mwv=2",
   );
-  assert.equal(mapUrl("//maps.wikimedia.org/img/osm.png", zhCtx), "/media/maps.wikimedia.org/img/osm.png");
+  assert.equal(mapUrl("//maps.wikimedia.org/img/osm.png", zhCtx), "/media/maps.wikimedia.org/img/osm.png?mwv=2");
   assert.equal(
     mapUrl("https://wikimedia.org/api/rest_v1/media/math/render/svg/abc123", zhCtx),
-    "/media/wikimedia.org/api/rest_v1/media/math/render/svg/abc123",
+    "/media/wikimedia.org/api/rest_v1/media/math/render/svg/abc123?mwv=2",
   );
 });
 
@@ -62,7 +62,7 @@ test("锚点、特殊协议与外部链接保持不变", () => {
 test("HTML 实体在映射前被解码并保留查询参数", () => {
   assert.equal(
     mapUrl("//upload.wikimedia.org/a.png?x=1&amp;y=2", zhCtx),
-    "/media/upload.wikimedia.org/a.png?x=1&y=2",
+    "/media/upload.wikimedia.org/a.png?x=1&y=2&mwv=2",
   );
 });
 
@@ -71,15 +71,15 @@ test("srcset 重写：多候选 + 文件名带逗号不误切", () => {
     "//upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/330px-Example.jpg 1.5x, //upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/440px-Example.jpg 2x";
   assert.equal(
     rewriteSrcset(srcset, zhCtx),
-    "/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/330px-Example.jpg 1.5x, /media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/440px-Example.jpg 2x",
+    "/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/330px-Example.jpg?mwv=2 1.5x, /media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/440px-Example.jpg?mwv=2 2x",
   );
 
   const comma =
     "//upload.wikimedia.org/wikipedia/commons/thumb/1/1a/Foo,_bar.jpg/220px-Foo,_bar.jpg 1.5x, //upload.wikimedia.org/wikipedia/commons/thumb/1/1a/Foo,_bar.jpg/330px-Foo,_bar.jpg 2x";
   const out = rewriteSrcset(comma, zhCtx);
   assert.equal(out.split(", ").length, 2);
-  assert.ok(out.startsWith("/media/upload.wikimedia.org/wikipedia/commons/thumb/1/1a/Foo,_bar.jpg/220px-Foo,_bar.jpg 1.5x"));
-  assert.ok(out.endsWith("/media/upload.wikimedia.org/wikipedia/commons/thumb/1/1a/Foo,_bar.jpg/330px-Foo,_bar.jpg 2x"));
+  assert.ok(out.startsWith("/media/upload.wikimedia.org/wikipedia/commons/thumb/1/1a/Foo,_bar.jpg/220px-Foo,_bar.jpg?mwv=2 1.5x"));
+  assert.ok(out.endsWith("/media/upload.wikimedia.org/wikipedia/commons/thumb/1/1a/Foo,_bar.jpg/330px-Foo,_bar.jpg?mwv=2 2x"));
 });
 
 test("实体编解码与去标签", () => {

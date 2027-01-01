@@ -8,11 +8,11 @@ const enCtx = { lang: "en", host: "en.wikipedia.org", defaultLang: "zh" };
 test("CSS url() 指向的上传媒体改写到 /media", () => {
   assert.equal(
     rewriteCss(".a{background:url(//upload.wikimedia.org/wikipedia/commons/a.png)}", zhCtx),
-    '.a{background:url("/media/upload.wikimedia.org/wikipedia/commons/a.png")}',
+    '.a{background:url("/media/upload.wikimedia.org/wikipedia/commons/a.png?mwv=2")}',
   );
   assert.equal(
     rewriteCss(".a{background:url('https://upload.wikimedia.org/x/y.png')}", zhCtx),
-    '.a{background:url("/media/upload.wikimedia.org/x/y.png")}',
+    '.a{background:url("/media/upload.wikimedia.org/x/y.png?mwv=2")}',
   );
 });
 

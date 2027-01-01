@@ -100,6 +100,36 @@ test("媒体代理：不把客户端 Accept（含 avif）转发给上游，统�
     mock,
   );
   assert.equal(res.status, 200);
-  assert.ok(!mock.calls[0].init.headers.Accept.includes("avif"));
+  assert.ok(mock.calls[0].init.headers.Accept.includes("image/avif;q=0"));
+  assert.ok(mock.calls[0].init.headers.Accept.includes("image/webp;q=0"));
   assert.equal(res.headers.get("content-length"), "4");
+});
+
+test("媒体代理：剥离内部 mwv 缓存参数，并在上游协商成 WebP 时改用严格 Accept 重试", async () => {
+  let n = 0;
+  const mock = makeFetch([
+    {
+      match: (u) => u.includes("/wikipedia/commons/thumb/a/a/a.jpg/220px-a.jpg"),
+      respond: (u, init) => {
+        n += 1;
+        if (n === 1) {
+          return { status: 200, headers: { "content-type": "image/webp" }, body: "WEBP" };
+        }
+        return { status: 200, headers: { "content-type": "image/jpeg" }, body: "JPEG" };
+      },
+    },
+  ]);
+  const res = await handleMedia(
+    new Request(`${ORIGIN}/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a/a.jpg/220px-a.jpg?mwv=2`),
+    {},
+    "upload.wikimedia.org/wikipedia/commons/thumb/a/a/a.jpg/220px-a.jpg",
+    "?mwv=2",
+    mock,
+  );
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("content-type"), "image/jpeg");
+  assert.equal(await res.text(), "JPEG");
+  assert.equal(mock.calls.length, 2);
+  assert.ok(mock.calls.every((c) => !c.url.includes("mwv=")));
+  assert.equal(mock.calls[1].init.headers.Accept, "image/jpeg,image/png,image/gif,image/svg+xml");
 });

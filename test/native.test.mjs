@@ -30,7 +30,7 @@ test("原生页面：英文站点样式与链接带 /lang/en 前缀", () => {
   assert.ok(out.includes('href="/lang/en/wiki/Foo"'));
   assert.ok(out.includes('href="/lang/en/wiki/Bar"'));
   assert.ok(out.includes('src="/lang/en/w/static/images/x.png"'));
-  assert.ok(out.includes('src="/media/upload.wikimedia.org/a.png"'));
+  assert.ok(out.includes('src="/media/upload.wikimedia.org/a.png?mwv=2"'));
   assert.ok(out.includes('action="/lang/en/search"'));
   assert.ok(out.includes('name="q"'));
   assert.ok(!out.includes("<script"));

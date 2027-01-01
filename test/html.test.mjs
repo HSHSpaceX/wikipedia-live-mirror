@@ -43,25 +43,25 @@ test("重写正文：链接、图片、srcset、音视频、样式全部走镜�
   assert.ok(out.includes('class="new"'));
 
   // 图片与 srcset
-  assert.ok(out.includes('src="/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/220px-Example.jpg"'));
+  assert.ok(out.includes('src="/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/220px-Example.jpg?mwv=2"'));
   assert.ok(!out.includes("src=\"//upload.wikimedia.org"));
   assert.ok(
     out.includes(
-      'srcset="/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/330px-Example.jpg 1.5x, /media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/440px-Example.jpg 2x"',
+      'srcset="/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/330px-Example.jpg?mwv=2 1.5x, /media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/440px-Example.jpg?mwv=2 2x"',
     ),
   );
-  assert.ok(out.includes("srcset=\"/media/upload.wikimedia.org/wikipedia/commons/thumb/c/c3/Python-logo-notext.svg/180px-Python-logo-notext.svg.png 1.5x"));
+  assert.ok(out.includes("srcset=\"/media/upload.wikimedia.org/wikipedia/commons/thumb/c/c3/Python-logo-notext.svg/180px-Python-logo-notext.svg.png?mwv=2 1.5x"));
   assert.ok(!/srcset="\/\/upload/.test(out));
 
   // 内联样式与 <style> 块
-  assert.ok(out.includes("url(&quot;/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/100px-Example.jpg&quot;)"));
+  assert.ok(out.includes("url(&quot;/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/100px-Example.jpg?mwv=2&quot;)"));
   assert.ok(out.includes('data-mw-deduplicate="TemplateStyles:r12345"'));
-  assert.ok(out.includes('url("/media/upload.wikimedia.org/wikipedia/commons/thumb/f/fa/Flag.png/20px-Flag.png")'));
+  assert.ok(out.includes('url("/media/upload.wikimedia.org/wikipedia/commons/thumb/f/fa/Flag.png/20px-Flag.png?mwv=2")'));
   assert.ok(out.includes("url(/w/resources/src/mediawiki/images/bg.png)"));
 
   // 音视频
-  assert.ok(out.includes('src="/media/upload.wikimedia.org/wikipedia/commons/transcoded/x/x1/Sample.webm/Sample.webm.480p.vp9.webm"'));
-  assert.ok(out.includes('src="/media/upload.wikimedia.org/wikipedia/commons/x/x1/Sample.vtt"'));
+  assert.ok(out.includes('src="/media/upload.wikimedia.org/wikipedia/commons/transcoded/x/x1/Sample.webm/Sample.webm.480p.vp9.webm?mwv=2"'));
+  assert.ok(out.includes('src="/media/upload.wikimedia.org/wikipedia/commons/x/x1/Sample.vtt?mwv=2"'));
 
   // 数学公式 MathML 原样保留
   assert.ok(out.includes("<math display=\"block\">"));
@@ -71,6 +71,6 @@ test("非默认语言页面：相对链接与 /w 资源都带 /lang 前缀", () 
   const doc = parseUpstreamHtml(fixture("parsoid-python.html"));
   const out = rewriteHtmlFragment(doc.body, enCtx);
   assert.ok(out.includes('href="/lang/en/wiki/吉多·范罗苏姆"'));
-  assert.ok(out.includes('src="/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/220px-Example.jpg"'));
+  assert.ok(out.includes('src="/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/220px-Example.jpg?mwv=2"'));
   assert.ok(out.includes('url(&quot;/lang/en/w/resources/src/mediawiki/images/bg.png&quot;)'));
 });
