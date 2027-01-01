@@ -15,8 +15,9 @@
  */
 import { VERSION, DEFAULT_LANG, MAX_TITLE_LENGTH, isValidLang, hostForLang, basePathFor, TTL } from "./config.js";
 import { cachedResponse, withDefaultTTL, stripRefresh } from "./cache.js";
-import { fetchArticleHtml, fetchRandomLocation } from "./upstream.js";
+import { fetchArticleHtml, fetchRandomLocation, fetchNativePage } from "./upstream.js";
 import { parseUpstreamHtml, rewriteHtmlFragment } from "./html.js";
+import { rewriteNativePage } from "./native.js";
 import { mapUrl, escapeHtml, stripTags } from "./urls.js";
 import { renderArticlePage, renderErrorPage, renderSearchPage, langBase } from "./ui.js";
 import { fetchFeaturedFeed, renderHomePage } from "./home.js";
@@ -208,6 +209,18 @@ async function handleHome(request, env, ctx, lang, defaultLang) {
     ttl,
     cacheKey: new URL(`${basePathFor(lang, defaultLang) || ""}/`, request.url).toString(),
     produce: async () => {
+      // 默认直出维基百科原生首页（Vector 2022 皮肤）
+      if (env.MIRROR_UI !== "classic") {
+        const native = await fetchNativePage({ lang, path: "/", env });
+        if (native.ok) {
+          try {
+            const page = rewriteNativePage(native.html, { lang, host: native.host, defaultLang }, { base: langBase(lang, defaultLang) });
+            return new Response(page.html, { status: 200, headers: htmlHeaders() });
+          } catch {
+            /* 回退到内置聚合页 */
+          }
+        }
+      }
       let feedData = null;
       try {
         feedData = await fetchFeaturedFeed(lang, env);
@@ -267,6 +280,31 @@ async function handleArticle(request, env, ctx, lang, defaultLang, rawTitle, url
     ttl,
     cacheKey: keyUrl,
     produce: async () => {
+      // 默认直出维基百科原生条目页（完整 Vector 2022 外壳）
+      if (env.MIRROR_UI !== "classic") {
+        const native = await fetchNativePage({ lang, title, env });
+        if (native.notFound) {
+          return new Response(
+            renderErrorPage({
+              lang,
+              defaultLang,
+              status: 404,
+              heading: "条目不存在",
+              message: `维基百科上还没有“${title.replace(/_/g, " ")}”这个条目，或者它已被删除。可以搜索其他关键词，或打开一个随机条目。`,
+            }),
+            { status: 404, headers: htmlHeaders({ noindex: true }) },
+          );
+        }
+        if (native.ok) {
+          try {
+            const page = rewriteNativePage(native.html, { lang, host: native.host, defaultLang }, { base });
+            return new Response(page.html, { status: 200, headers: htmlHeaders() });
+          } catch {
+            /* 原生页面处理失败时回退到 Parsoid 精简读页 */
+          }
+        }
+      }
+
       const up = await fetchArticleHtml({ lang, title, env });
       if (up.notFound) {
         return new Response(
@@ -363,6 +401,21 @@ async function handleSearchPage(request, env, ctx, lang, defaultLang, url) {
     ttl,
     cacheKey: new URL(`${base}/search?q=${encodeURIComponent(query)}`, url.origin).toString(),
     produce: async () => {
+      if (env.MIRROR_UI !== "classic") {
+        const native = await fetchNativePage({
+          lang,
+          path: `/w/index.php?title=Special:Search&search=${encodeURIComponent(query)}&fulltext=1`,
+          env,
+        });
+        if (native.ok) {
+          try {
+            const page = rewriteNativePage(native.html, { lang, host: native.host, defaultLang }, { base });
+            return new Response(page.html, { status: 200, headers: htmlHeaders({ noindex: true }) });
+          } catch {
+            /* 回退到内置搜索页 */
+          }
+        }
+      }
       try {
         const results = await fetchSearchResults({ lang, query, env });
         return new Response(renderSearchPage({ lang, defaultLang, query, results }), { status: 200, headers: htmlHeaders({ noindex: true }) });
