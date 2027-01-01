@@ -3,10 +3,13 @@
  * 所有模块共享这里的常量，避免把域名散落在各处。
  */
 
-export const VERSION = "1.1.0";
+export const VERSION = "1.2.0";
 
 /** 默认站点语言（可用环境变量 MIRROR_LANG 覆盖） */
 export const DEFAULT_LANG = "zh";
+
+/** 中文维基的 URL 语言变体（/zh-hans/标题 这类链接使用的代号） */
+export const ZH_VARIANTS = new Set(["zh-hans", "zh-hant", "zh-cn", "zh-hk", "zh-mo", "zh-my", "zh-sg", "zh-tw"]);
 
 /** 项目代号 -> 上游站点。没列出的语言代码一律当作 `<lang>.wikipedia.org`。 */
 export const PROJECT_HOSTS = {
@@ -17,6 +20,12 @@ export const PROJECT_HOSTS = {
   mediawiki: "www.mediawiki.org",
   www: "www.wikimedia.org",
   incubator: "incubator.wikimedia.org",
+  foundation: "foundation.wikimedia.org",
+  wikimediafoundation: "wikimediafoundation.org",
+  wikimania: "wikimania.wikimedia.org",
+  outreach: "outreach.wikimedia.org",
+  wikifunctions: "www.wikifunctions.org",
+  wikitech: "wikitech.wikimedia.org",
   wiktionary: "zh.wiktionary.org",
   wikibooks: "zh.wikibooks.org",
   wikisource: "zh.wikisource.org",
@@ -53,12 +62,21 @@ export function hostForLang(lang) {
 
 /** 上游 wiki 主机名 -> 语言/项目代号（不是维基媒体站点则返回 null） */
 export function langFromHost(host) {
-  const h = String(host || "").toLowerCase().replace(/\.$/, "");
+  let h = String(host || "").toLowerCase().replace(/\.$/, "");
+  // 手机版域名 en.m.wikipedia.org / zh.m.wikipedia.org 与主站视为同一个 wiki
+  h = h.replace(/^([a-z][a-z0-9-]{0,19})\.m\.wikipedia\.org$/, "$1.wikipedia.org");
   for (const [code, v] of Object.entries(PROJECT_HOSTS)) {
     if (v === h) return code;
   }
+  if (h === "wikifunctions.org") return "wikifunctions";
+  if (h === "www.wikimediafoundation.org") return "wikimediafoundation";
   const m = /^([a-z][a-z0-9-]{0,19})\.wikipedia\.org$/.exec(h);
   return m && isValidLang(m[1]) ? m[1] : null;
+}
+
+/** 是否是手机版域名（en.m.wikipedia.org 等） */
+export function isMobileHost(host) {
+  return /^[a-z][a-z0-9-]{0,19}\.m\.wikipedia\.org$/i.test(String(host || ""));
 }
 
 /** 非默认语言需要带 /lang/<lang> 前缀 */
@@ -66,9 +84,13 @@ export function basePathFor(lang, defaultLang = DEFAULT_LANG) {
   return lang === defaultLang ? "" : `/lang/${lang}`;
 }
 
-/** 默认 User-Agent：符合维基媒体 UA 政策，带项目地址方便溯源 */
+/**
+ * 默认 User-Agent。
+ * 开头使用常见浏览器 UA 标识（维基媒体 2026 年起对非浏览器 UA 的媒体请求限流很严，
+ * 仅用小众 UA 会导致图片大量 429），末尾保留项目地址便于溯源。
+ */
 export const DEFAULT_UA =
-  "WikipediaLiveMirror/1.0 (https://github.com/HSHSpaceX/wikipedia-live-mirror; static mirror on Cloudflare Pages)";
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 WikipediaLiveMirror/1.2 (+https://github.com/HSHSpaceX/wikipedia-live-mirror)";
 
 /** 各个路由允许缓存的时间（秒） */
 export const TTL = {

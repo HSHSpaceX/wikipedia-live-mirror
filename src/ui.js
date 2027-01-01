@@ -165,3 +165,39 @@ export function renderSearchPage({ lang, defaultLang, query, results, error = ""
     bodyClass: "page-search",
   });
 }
+
+/**
+ * 极简 404 页：只有一个维基百科图标、404 和一个原站链接。
+ * 用于条目不存在、镜像不支持的特殊页面（如登录）以及未知路径。
+ */
+export function renderNotFoundPage({ lang = "zh", originalUrl = "", message = "这个页面在镜像里不存在。" } = {}) {
+  const href = escapeHtml(originalUrl || "https://zh.wikipedia.org/");
+  return `<!DOCTYPE html>
+<html lang="${escapeHtml(lang)}" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>404 - 维基百科</title>
+<style>
+  html,body{height:100%;margin:0}
+  body{display:flex;align-items:center;justify-content:center;background:#f8f9fa;color:#202122;font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  main{text-align:center;padding:32px 24px;max-width:92vw}
+  img{width:88px;height:88px;display:block;margin:0 auto 8px}
+  h1{margin:0;font-size:64px;line-height:1.1;font-weight:700;letter-spacing:1px;color:#202122}
+  p{margin:10px 0 22px;color:#54595d;font-size:15px}
+  a{display:inline-block;padding:9px 20px;border-radius:6px;background:#3366cc;color:#fff;text-decoration:none;font-size:15px}
+  a:hover{background:#2a4b8d}
+</style>
+</head>
+<body>
+<main>
+  <img src="/assets/wikipedia-icon.svg" alt="维基百科" width="88" height="88">
+  <h1>404</h1>
+  <p>${escapeHtml(message)}</p>
+  <a href="${href}" rel="noopener">在原站访问</a>
+</main>
+</body>
+</html>`;
+}

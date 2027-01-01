@@ -29,6 +29,26 @@ export function splitMediaPath(rest) {
   return { host, path };
 }
 
+/** 给媒体请求挑选最合适的上游 Referer（维基媒体按 Referer/UA 判断是否限流） */
+export function mediaReferer(host, path, lang = DEFAULT_LANG) {
+  if (host === "upload.wikimedia.org") {
+    const m = /^\/wikipedia\/([a-z0-9-]+)\//i.exec(path);
+    const code = m ? m[1].toLowerCase() : "";
+    if (!code || code === "commons") return "https://commons.wikimedia.org/";
+    if (code === "meta" || code === "species" || code === "incubator") return `https://${code}.wikimedia.org/`;
+    return `https://${code}.wikipedia.org/`;
+  }
+  try {
+    return `https://${hostForLang(lang)}/`;
+  } catch {
+    return "https://commons.wikimedia.org/";
+  }
+}
+
+function isRetryableStatus(status) {
+  return status === 403 || status === 408 || status === 429 || status >= 500;
+}
+
 export async function handleMedia(request, env = {}, rest, search = "", fetchImpl = fetch) {
   const { host, path } = splitMediaPath(rest);
   if (!MEDIA_HOSTS.has(host)) {
@@ -43,36 +63,46 @@ export async function handleMedia(request, env = {}, rest, search = "", fetchImp
   }
 
   const target = `https://${host}${path}${search || ""}`;
-  const origin = (() => {
-    try {
-      return new URL(request.url).origin;
-    } catch {
-      return "https://wikipedia-live-mirror.pages.dev";
-    }
-  })();
+  const defaultLang = (env.MIRROR_LANG || DEFAULT_LANG).toLowerCase();
 
+  const accept = request.headers.get("accept");
+  const primaryReferer = mediaReferer(host, path, defaultLang);
+  const fallbackReferer =
+    primaryReferer === "https://commons.wikimedia.org/" ? "https://www.wikipedia.org/" : "https://commons.wikimedia.org/";
   const headers = upstreamHeaders(env, {
     Accept:
-      request.headers.get("accept") ||
-      "image/avif,image/webp,image/apng,image/svg+xml,image/*,video/*,audio/*,*/*;q=0.8",
-    Referer: `${origin}/`,
+      accept && /image|video|audio|\*/i.test(accept)
+        ? accept
+        : "image/avif,image/webp,image/apng,image/svg+xml,image/*,video/*,audio/*,*/*;q=0.8",
+    Referer: primaryReferer,
   });
   const range = request.headers.get("range");
   if (range) headers.Range = range;
 
   const method = request.method === "HEAD" ? "HEAD" : "GET";
+  const fetchOptions = {
+    method,
+    redirect: "follow",
+    cf: {
+      cacheEverything: true,
+      cacheTtl: TTL.media,
+      // 只缓存成功响应；403/429 等限流错误不能被缓存，否则会一直显示破图
+      cacheTtlByStatus: { "200-299": TTL.media, "301-302": 86400 },
+    },
+  };
   let upstream;
   try {
-    upstream = await fetchImpl(target, {
-      method,
-      headers,
-      redirect: "follow",
-      cf: {
-        cacheEverything: true,
-        cacheTtl: TTL.media,
-        cacheTtlByStatus: { "200-299": TTL.media, "301-302": 86400, "400-403": 300, "404": 300, "500-599": 0 },
-      },
-    });
+    upstream = await fetchImpl(target, { ...fetchOptions, headers });
+    if (isRetryableStatus(upstream.status)) {
+      // 维基媒体 2026 年起对媒体请求限制很严：换一个 Referer 再试一次
+      try {
+        await upstream.body?.cancel?.();
+      } catch {
+        /* ignore */
+      }
+      const retryHeaders = { ...headers, Referer: fallbackReferer };
+      upstream = await fetchImpl(target, { ...fetchOptions, headers: retryHeaders });
+    }
   } catch (err) {
     return plain(502, `Media upstream error: ${err?.message || err}`, { "cache-control": "no-store" });
   }
@@ -87,7 +117,7 @@ export async function handleMedia(request, env = {}, rest, search = "", fetchImp
   if (upstream.ok || upstream.status === 206) {
     out.set("cache-control", `public, max-age=604800, s-maxage=${TTL.media}, stale-while-revalidate=86400`);
   } else {
-    out.set("cache-control", "public, max-age=60");
+    out.set("cache-control", "no-store");
   }
   out.set("x-mirror-cache", "MEDIA");
   return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers: out });
@@ -119,11 +149,20 @@ export async function handleWikiAsset(request, env = {}, lang, subPath, search =
 
   let upstream;
   try {
-    upstream = await fetchImpl(target, {
+    const assetInit = {
       method: request.method === "HEAD" ? "HEAD" : "GET",
       headers,
       cf: { cacheEverything: true, cacheTtl: TTL.asset },
-    });
+    };
+    upstream = await fetchImpl(target, assetInit);
+    if (isRetryableStatus(upstream.status)) {
+      try {
+        await upstream.body?.cancel?.();
+      } catch {
+        /* ignore */
+      }
+      upstream = await fetchImpl(target, { ...assetInit, headers: { ...headers, Referer: `https://${host}/wiki/Main_Page` } });
+    }
   } catch (err) {
     return plain(502, `Asset upstream error: ${err?.message || err}`);
   }

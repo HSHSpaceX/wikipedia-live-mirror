@@ -4,7 +4,7 @@
  * 统一改写到镜像自己的路由（/wiki、/lang/<lang>/…、/media/<host>/…），
  * 这样浏览器在无法直连维基媒体服务器时也能正常显示链接、图片、音视频。
  */
-import { hostForLang, langFromHost, MEDIA_HOSTS, DEFAULT_LANG } from "./config.js";
+import { hostForLang, langFromHost, MEDIA_HOSTS, DEFAULT_LANG, ZH_VARIANTS, isMobileHost } from "./config.js";
 
 const NAMED_ENTITIES = {
   amp: "&",
@@ -58,16 +58,54 @@ export function stripTags(input = "") {
   return decodeEntities(String(input).replace(/<[^>]*>/g, "")).replace(/\s+/g, " ").trim();
 }
 
+/** 在 URL 上追加 variant 查询参数（已有则不动） */
+function withVariantQuery(target, ctx) {
+  if (!ctx || !ctx.variant) return target;
+  const hashIdx = target.indexOf("#");
+  const hash = hashIdx === -1 ? "" : target.slice(hashIdx);
+  const main = hashIdx === -1 ? target : target.slice(0, hashIdx);
+  const qIdx = main.indexOf("?");
+  const path = qIdx === -1 ? main : main.slice(0, qIdx);
+  const query = qIdx === -1 ? "" : main.slice(qIdx + 1);
+  if (/(?:^|&)variant=/.test(query)) return target;
+  return `${path}?${query ? `${query}&` : ""}variant=${encodeURIComponent(ctx.variant)}${hash}`;
+}
+
+/** 在 URL 上追加 view=mobile|desktop 查询参数（已有则不动） */
+function withViewQuery(target, mode) {
+  if (!mode) return target;
+  const hashIdx = target.indexOf("#");
+  const hash = hashIdx === -1 ? "" : target.slice(hashIdx);
+  const main = hashIdx === -1 ? target : target.slice(0, hashIdx);
+  const qIdx = main.indexOf("?");
+  const path = qIdx === -1 ? main : main.slice(0, qIdx);
+  const query = qIdx === -1 ? "" : main.slice(qIdx + 1);
+  if (/(?:^|&)view=/.test(query)) return target;
+  return `${path}?${query ? `${query}&` : ""}view=${mode}${hash}`;
+}
+
+/** 从 wiki 路径或 /w/index.php?title= 中提取标题（已解码） */
+function titleFromPath(path, qs) {
+  if (path.startsWith("/wiki/")) {
+    const raw = path.slice(6);
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  }
+  if (path.startsWith("/w/index.php")) return qs.get("title") || "";
+  return "";
+}
+
 /**
  * 把任意一个来自上游 HTML/CSS 的 URL 映射到镜像路由。
  *
- * ctx = { lang, host, defaultLang }
- *  - lang: 当前页面语言/项目代号（如 zh、en、commons）
+ * ctx = { lang, host, defaultLang, variant? }
+ *  - lang: 当前页面语言/项目代号（如 zh、en、commons、zh-yue）
  *  - host: 当前上游主机名（如 zh.wikipedia.org）
  *  - defaultLang: 默认语言（该语言下不需要 /lang/xx 前缀）
- *
- * 返回值是“已解码、未做 HTML 转义”的 URL 字符串；
- * 写入属性前请再过一遍 encodeAttr（或由 rewriteHtmlFragment 统一处理）。
+ *  - variant: 中文维基的语言变体（zh-hans / zh-hant / zh-cn …），仅 lang=zh 时有效
  */
 export function mapUrl(raw, ctx) {
   if (raw == null) return "";
@@ -77,8 +115,11 @@ export function mapUrl(raw, ctx) {
   if (/^(data:|blob:|mailto:|tel:|sms:|javascript:|about:|urn:)/i.test(u)) return u;
 
   const defaultLang = ctx.defaultLang || DEFAULT_LANG;
-  const base = ctx.lang === defaultLang ? "" : `/lang/${ctx.lang}`;
-  const currentHost = (ctx.host || hostForLang(ctx.lang || defaultLang)).toLowerCase();
+  const lang = ctx.lang || defaultLang;
+  const base = lang === defaultLang ? "" : `/lang/${lang}`;
+  const currentHost = (ctx.host || hostForLang(lang)).toLowerCase();
+  const variant = lang === "zh" && ZH_VARIANTS.has(ctx.variant) ? ctx.variant : "";
+  const cur = { ...ctx, lang, defaultLang, host: currentHost, variant };
 
   // 1) 绝对地址或协议相对地址：拆出 host / path / query / hash
   let rest = null;
@@ -93,8 +134,11 @@ export function mapUrl(raw, ctx) {
     const query = m[3] || "";
     const hash = m[4] || "";
 
-    if (host === currentHost) {
-      return mapWikiPath(path, query, base) + hash;
+    const mobileHost = isMobileHost(host);
+    const mainHost = mobileHost ? host.replace(/\.m\.wikipedia\.org$/, ".wikipedia.org") : host;
+
+    if (mainHost === currentHost) {
+      return mapWikiPath(path, query, base, cur, { mobileHost }) + hash;
     }
 
     // 媒体文件：统一走 /media 代理
@@ -106,9 +150,17 @@ export function mapUrl(raw, ctx) {
     const otherLang = langFromHost(host);
     if (otherLang) {
       const otherBase = otherLang === defaultLang ? "" : `/lang/${otherLang}`;
-      if (path === "/") return `${otherBase}/` + query + hash;
-      if (path.startsWith("/wiki/")) return `${otherBase}/wiki/${path.slice(6)}${query}${hash}`;
-      if (path.startsWith("/w/")) return `${otherBase}${path}${query}${hash}`;
+      const other = { ...cur, lang: otherLang, host: hostForLang(otherLang), variant: "" };
+      if (path === "/") return `${otherBase}/${query}${hash}`;
+      if (path.startsWith("/wiki/") || path.startsWith("/w/index.php") || path.startsWith("/w/")) {
+        return mapWikiPath(path, query, otherBase, other, { mobileHost }) + hash;
+      }
+      if (path.startsWith("/static/") || path.startsWith("/resources/")) {
+        return `${otherBase}/w/${path.slice(1)}${query}${hash}`;
+      }
+      // 其他路径（比如 /zh-hans/标题）按 wiki 路由处理
+      const vm = variantPath(path);
+      if (vm) return mapVariantPath(vm, query, otherBase, other) + hash;
       return `https://${host}${path}${query}${hash}`;
     }
 
@@ -118,7 +170,7 @@ export function mapUrl(raw, ctx) {
 
   // 2) 站内相对地址（Parsoid 输出里最常见的是 ./条目名）
   if (u.startsWith("./")) {
-    return `${base}/wiki/${u.slice(2)}`;
+    return withVariantQuery(`${base}/wiki/${u.slice(2)}`, cur);
   }
   if (u.startsWith("../")) {
     return u;
@@ -126,53 +178,107 @@ export function mapUrl(raw, ctx) {
   if (u.startsWith("/")) {
     if (u.startsWith("/media/")) return u;
     if (u.startsWith("/w/index.php")) {
-      // 原生页面大量使用 /w/index.php?title=...（历史、编辑等），统一转成只读条目路由
       const hashIdx = u.indexOf("#");
       const hash = hashIdx === -1 ? "" : u.slice(hashIdx);
       const withoutHash = hashIdx === -1 ? u : u.slice(0, hashIdx);
       const qIdx = withoutHash.indexOf("?");
       const p = qIdx === -1 ? withoutHash : withoutHash.slice(0, qIdx);
       const q = qIdx === -1 ? "" : withoutHash.slice(qIdx);
-      return mapWikiPath(p, q, base) + hash;
+      return mapWikiPath(p, q, base, cur) + hash;
     }
     if (u.startsWith("/static/") || u.startsWith("/resources/")) {
-      // 原生页面的 /static/ 图片、字体等统一挂到 /w/ 代理下
       const hashIdx = u.indexOf("#");
       const hash = hashIdx === -1 ? "" : u.slice(hashIdx);
       const withoutHash = hashIdx === -1 ? u : u.slice(0, hashIdx);
       const qIdx = withoutHash.indexOf("?");
       const p = qIdx === -1 ? withoutHash : withoutHash.slice(0, qIdx);
       const q = qIdx === -1 ? "" : withoutHash.slice(qIdx);
-      return mapWikiPath(p, q, base) + hash;
+      return mapWikiPath(p, q, base, cur) + hash;
     }
     if (u.startsWith("/wiki/") || u.startsWith("/w/") || u === "/") {
-      // 已经是我们自己的站内路径（例如 CSS 里的 /w/resources/...）
-      return `${base}${u}`;
+      const hashIdx = u.indexOf("#");
+      const hash = hashIdx === -1 ? "" : u.slice(hashIdx);
+      const withoutHash = hashIdx === -1 ? u : u.slice(0, hashIdx);
+      const qIdx = withoutHash.indexOf("?");
+      const p = qIdx === -1 ? withoutHash : withoutHash.slice(0, qIdx);
+      const q = qIdx === -1 ? "" : withoutHash.slice(qIdx);
+      return mapWikiPath(p, q, base, cur) + hash;
+    }
+    // 中文维基语言变体链接：/zh-hans/标题、/zh-hant/标题 …
+    const vm = variantPath(u);
+    if (vm) {
+      const hashIdx = u.indexOf("#");
+      const hash = hashIdx === -1 ? "" : u.slice(hashIdx);
+      const withoutHash = hashIdx === -1 ? u : u.slice(0, hashIdx);
+      const qIdx = withoutHash.indexOf("?");
+      const q = qIdx === -1 ? "" : withoutHash.slice(qIdx);
+      const pathOnly = qIdx === -1 ? withoutHash : withoutHash.slice(0, qIdx);
+      return mapVariantPath(variantPath(pathOnly), q, base, cur) + hash;
     }
     return u;
   }
   return u;
 }
 
+/** 匹配 /zh-hans/标题 这类中文变体路径，返回 { code, rest } */
+function variantPath(path) {
+  const m = /^\/(zh(?:-[a-z0-9]+)?)\/(.*)$/i.exec(path || "");
+  if (!m) return null;
+  const code = m[1].toLowerCase();
+  if (!ZH_VARIANTS.has(code)) return null;
+  return { code, rest: m[2] || "" };
+}
+
+function mapVariantPath(vm, query, base, ctx) {
+  const qs = query && query !== "?" ? query.replace(/^\?/, "") : "";
+  if (!vm.rest) {
+    return `${base}/?variant=${encodeURIComponent(vm.code)}${qs ? `&${qs}` : ""}`;
+  }
+  return `${base}/wiki/${vm.rest}?variant=${encodeURIComponent(vm.code)}${qs ? `&${qs}` : ""}`;
+}
+
 /** 当前 wiki 主机上的路径映射 */
-function mapWikiPath(path, query, base) {
-  if (path === "/" || path === "") return `${base}/${query}`;
-  if (path.startsWith("/wiki/")) return `${base}${path}${query}`;
+function mapWikiPath(path, query, base, ctx = {}, opts = {}) {
+  const qs = new URLSearchParams(query.replace(/^\?/, ""));
+  const hashLike = "";
+  const mobileAction = (qs.get("mobileaction") || "").toLowerCase();
+  const mobileHost = Boolean(opts.mobileHost);
+
+  // 中文变体路径（例如站内绝对链接把 /zh-hans/... 带了过来）
+  const vm = variantPath(path);
+  if (vm) return mapVariantPath(vm, query, base, ctx);
+
+  // 手机版 / 桌面版切换按钮：?mobileaction=toggle_view_mobile / toggle_view_desktop
+  if (mobileAction.includes("mobile") || mobileAction.includes("desktop")) {
+    const mode = mobileAction.includes("desktop") ? "desktop" : "mobile";
+    const title = titleFromPath(path, qs);
+    if (title) {
+      const encoded = encodeURIComponent(title.replace(/ /g, "_"));
+      return withVariantQuery(`${base}/wiki/${encoded}?view=${mode}`, ctx);
+    }
+    return `${base}/`;
+  }
+
+  if (path === "/" || path === "") return withVariantQuery(`${base}/${query}`, ctx);
+  if (path.startsWith("/wiki/")) {
+    const mapped = withVariantQuery(`${base}${path}${query}`, ctx);
+    return mobileHost ? withViewQuery(mapped, "mobile") : mapped;
+  }
   if (path.startsWith("/w/index.php")) {
-    const qs = new URLSearchParams(query.replace(/^\?/, ""));
     const title = qs.get("title");
     if (title) {
       const encoded = encodeURIComponent(title.replace(/ /g, "_"));
-      return `${base}/wiki/${encoded}`;
+      const mapped = withVariantQuery(`${base}/wiki/${encoded}`, ctx);
+      return mobileHost ? withViewQuery(mapped, "mobile") : mapped;
     }
-    return `${base}/`;
+    return withVariantQuery(`${base}/`, ctx);
   }
   if (path.startsWith("/w/")) return `${base}${path}${query}`;
   if (path.startsWith("/static/") || path.startsWith("/resources/")) {
     return `${base}/w/${path.slice(1)}${query}`;
   }
-  // 其他路径（例如 /api/rest_v1/...）保留绝对地址，交给浏览器直连
-  return `${path}${query}`;
+  // 其他路径（例如 /api/rest_v1/...）保留相对地址
+  return `${path}${query}${hashLike}`;
 }
 
 /**

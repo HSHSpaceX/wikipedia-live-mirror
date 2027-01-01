@@ -6,7 +6,7 @@
  *   2. MediaWiki 原生 Parsoid：https://<host>/w/rest.php/v1/page/<title>/html
  *   3. action=parse（前两者都不可用时兜底，返回传统解析 HTML 片段）
  */
-import { hostForLang, DEFAULT_UA } from "./config.js";
+import { hostForLang, DEFAULT_UA, ZH_VARIANTS } from "./config.js";
 
 export function upstreamHeaders(env = {}, extra = {}) {
   const headers = {
@@ -42,17 +42,28 @@ export function articleEndpoints(lang, title) {
 }
 
 /**
- * 抓取维基百科完整页面 HTML（带原生 Vector 2022 皮肤）。
- *   - title：条目标题，请求 https://<host>/wiki/<title>
+ * 抓取维基百科完整页面 HTML（带原生 Vector 2022 / Minerva 皮肤）。
+ *   - title：条目标题，默认请求 /wiki/<title>；指定 variant 时请求 /zh-hans/<title>
  *   - path：直接指定上游路径（例如首页 "/"、搜索 "/w/index.php?title=Special:Search&search=..."）
+ *   - variant：中文维基语言变体（zh-hans / zh-hant / zh-cn …）
+ *   - mobile：true 时带 mf_useformat=true 请求手机版（Minerva）页面
  */
-export async function fetchNativePage({ lang, title = "", path = "", env = {}, fetchImpl = fetch }) {
+export async function fetchNativePage({ lang, title = "", path = "", variant = "", mobile = false, env = {}, fetchImpl = fetch }) {
   const host = hostForLang(lang);
   const timeout = Number(env.UPSTREAM_TIMEOUT_MS) || 9000;
+  const useVariant = lang === "zh" && ZH_VARIANTS.has(variant) ? variant : "";
   const url = path
     ? `https://${host}${path}`
-    : `https://${host}/wiki/${encodeURIComponent(String(title).replace(/ /g, "_"))}`;
-  const headers = upstreamHeaders(env, { Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8" });
+    : useVariant
+      ? `https://${host}/${useVariant}/${encodeURIComponent(String(title).replace(/ /g, "_"))}`
+      : `https://${host}/wiki/${encodeURIComponent(String(title).replace(/ /g, "_"))}`;
+  const extraHeaders = {
+    Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+    Referer: `https://${host}/`,
+  };
+  if (useVariant) extraHeaders["Accept-Language"] = `${useVariant},zh;q=0.9,en;q=0.8`;
+  if (mobile) extraHeaders.Cookie = "mf_useformat=true; stopMobileRedirect=true";
+  const headers = upstreamHeaders(env, extraHeaders);
   try {
     const res = await timedFetch(url, { headers, redirect: "follow" }, timeout, fetchImpl);
     if (res.status === 404) return { notFound: true, status: 404 };

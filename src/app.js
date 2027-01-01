@@ -12,14 +12,17 @@
  *   GET /w/*                      wiki 静态资源 / 样式表代理
  *   GET /healthz                  健康检查（版本号）
  *   GET /robots.txt
+ *
+ * 中文变体：/wiki/:title?variant=zh-hans|zh-hant|zh-cn|zh-hk|zh-tw|zh-mo|zh-sg|zh-my
+ * 手机版/桌面版：页面底部按钮跳 ?view=mobile|desktop，写入 mirror_view cookie 后 302 回原地址
  */
-import { VERSION, DEFAULT_LANG, MAX_TITLE_LENGTH, isValidLang, hostForLang, basePathFor, TTL } from "./config.js";
+import { VERSION, DEFAULT_LANG, MAX_TITLE_LENGTH, ZH_VARIANTS, isValidLang, hostForLang, basePathFor, TTL } from "./config.js";
 import { cachedResponse, withDefaultTTL, stripRefresh } from "./cache.js";
 import { fetchArticleHtml, fetchRandomLocation, fetchNativePage } from "./upstream.js";
 import { parseUpstreamHtml, rewriteHtmlFragment } from "./html.js";
 import { rewriteNativePage } from "./native.js";
 import { mapUrl, escapeHtml, stripTags } from "./urls.js";
-import { renderArticlePage, renderErrorPage, renderSearchPage, langBase } from "./ui.js";
+import { renderArticlePage, renderErrorPage, renderSearchPage, renderNotFoundPage, langBase } from "./ui.js";
 import { fetchFeaturedFeed, renderHomePage } from "./home.js";
 import { fetchSearchResults } from "./search.js";
 import { handleMedia, handleWikiAsset } from "./proxy.js";
@@ -71,6 +74,40 @@ export function normalizeTitle(raw) {
   if (title.includes("..") || title.includes("//")) return "";
   title = title.replace(/ /g, "_");
   return title;
+}
+
+function parseCookies(request) {
+  const out = {};
+  const raw = request.headers.get("cookie") || "";
+  for (const part of raw.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    if (key) out[key] = decodeURIComponent(part.slice(idx + 1).trim());
+  }
+  return out;
+}
+
+function minimal404(lang, originalUrl, message = "这个页面在镜像里不存在。") {
+  return new Response(renderNotFoundPage({ lang, originalUrl, message }), {
+    status: 404,
+    headers: htmlHeaders({ noindex: true }),
+  });
+}
+
+function upstreamArticleUrl(lang, title) {
+  let host;
+  try {
+    host = hostForLang(lang);
+  } catch {
+    host = hostForLang(DEFAULT_LANG);
+  }
+  return `https://${host}/wiki/${encodeURIComponent(String(title).replace(/ /g, "_"))}`;
+}
+
+function cleanVariant(raw, lang) {
+  const v = String(raw || "").toLowerCase().trim();
+  return lang === "zh" && ZH_VARIANTS.has(v) ? v : "";
 }
 
 export async function handleRequest(request, env = {}, ctx = {}) {
@@ -146,9 +183,25 @@ async function route(request, env, ctx) {
     return headOnly(request, await handleWikiAsset(request, env, defaultLang, path.slice(3), url.search));
   }
 
+  // 手机版 / 桌面版切换：写入 cookie 后 302 回不带 view 的地址
+  const viewParam = (url.searchParams.get("view") || "").toLowerCase();
+  if (viewParam === "mobile" || viewParam === "desktop") {
+    const clean = new URL(url.toString());
+    clean.searchParams.delete("view");
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: `${clean.pathname}${clean.search}`,
+        "Set-Cookie": `mirror_view=${viewParam}; Path=/; Max-Age=31536000; SameSite=Lax`,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+  const mobile = parseCookies(request).mirror_view === "mobile";
+
   // 首页（默认语言）
   if (path === "/" || path === "") {
-    return headOnly(request, await handleHome(request, env, ctx, defaultLang, defaultLang));
+    return headOnly(request, await handleHome(request, env, ctx, defaultLang, defaultLang, { mobile, variantOverride: "" }));
   }
 
   // /lang/:lang/...
@@ -160,12 +213,22 @@ async function route(request, env, ctx) {
     rest = lm[2] || "/";
   }
 
+  // 中文变体路径别名：/zh-hans/条目、/zh-hant/条目（与维基百科原生链接一致）
+  let variantAlias = "";
+  const vm = /^\/(zh(?:-[a-z0-9]+)?)(\/.*)?$/i.exec(rest);
+  if (vm && isValidLang && lang === "zh" && ZH_VARIANTS.has(vm[1].toLowerCase()) && vm[2]) {
+    variantAlias = vm[1].toLowerCase();
+    rest = vm[2] || "/";
+  }
+
+  const variantOverride = variantAlias;
+
   if (rest === "/" || rest === "") {
-    return headOnly(request, await handleHome(request, env, ctx, lang, defaultLang));
+    return headOnly(request, await handleHome(request, env, ctx, lang, defaultLang, { mobile, variantOverride }));
   }
 
   if (rest === "/search") {
-    return headOnly(request, await handleSearchPage(request, env, ctx, lang, defaultLang, url));
+    return headOnly(request, await handleSearchPage(request, env, ctx, lang, defaultLang, url, { mobile, variantOverride }));
   }
 
   if (rest.startsWith("/wiki/")) {
@@ -175,7 +238,18 @@ async function route(request, env, ctx) {
     } catch {
       rawTitle = rest.slice(6);
     }
-    return headOnly(request, await handleArticle(request, env, ctx, lang, defaultLang, rawTitle, url));
+    return headOnly(request, await handleArticle(request, env, ctx, lang, defaultLang, rawTitle, url, { mobile, variantOverride }));
+  }
+
+  // 维基百科原生变体链接没有 /wiki/ 前缀：/zh-hans/条目
+  if (variantAlias && !rest.startsWith("/w/") && !rest.startsWith("/media/")) {
+    let rawTitle;
+    try {
+      rawTitle = decodeURIComponent(rest.slice(1));
+    } catch {
+      rawTitle = rest.slice(1);
+    }
+    return headOnly(request, await handleArticle(request, env, ctx, lang, defaultLang, rawTitle, url, { mobile, variantOverride }));
   }
 
   if (rest.startsWith("/w/")) {
@@ -188,33 +262,47 @@ async function route(request, env, ctx) {
 
   return headOnly(
     request,
-    new Response(
-      renderErrorPage({ lang, defaultLang, status: 404, heading: "页面不存在", message: "你访问的地址不在这个镜像里。" }),
-      { status: 404, headers: htmlHeaders({ noindex: true }) },
-    ),
+    minimal404(lang, `https://${hostForLang(lang)}/`, "这个地址在镜像里不存在。"),
   );
 }
 
-async function handleHome(request, env, ctx, lang, defaultLang) {
+async function handleHome(request, env, ctx, lang, defaultLang, opts = {}) {
   if (!isValidLang(lang)) {
     return new Response(renderErrorPage({ lang: defaultLang, defaultLang, status: 400, heading: "无效的语言代码", message: "语言代码只能包含小写字母、数字和连字符。" }), {
       status: 400,
       headers: htmlHeaders({ noindex: true }),
     });
   }
+  const variant = cleanVariant(opts.variantOverride || new URL(request.url).searchParams.get("variant"), lang);
+  const mobile = Boolean(opts.mobile);
   const ttl = withDefaultTTL(env, "home");
+  const base = langBase(lang, defaultLang);
+  const keyParams = [];
+  if (variant) keyParams.push(`variant=${encodeURIComponent(variant)}`);
+  if (mobile) keyParams.push("view=mobile");
+  const cacheKey = new URL(`${base}/`, request.url).toString() + (keyParams.length ? `?${keyParams.join("&")}` : "");
   return cachedResponse({
     request,
     ctx,
     ttl,
-    cacheKey: new URL(`${basePathFor(lang, defaultLang) || ""}/`, request.url).toString(),
+    cacheKey,
     produce: async () => {
-      // 默认直出维基百科原生首页（Vector 2022 皮肤）
+      // 默认直出维基百科原生首页（Vector 2022 / 手机版 Minerva 皮肤）
       if (env.MIRROR_UI !== "classic") {
-        const native = await fetchNativePage({ lang, path: "/", env });
+        const native = await fetchNativePage({
+          lang,
+          path: variant ? `/${variant}/` : "/",
+          variant,
+          mobile,
+          env,
+        });
         if (native.ok) {
           try {
-            const page = rewriteNativePage(native.html, { lang, host: native.host, defaultLang }, { base: langBase(lang, defaultLang) });
+            const page = rewriteNativePage(
+              native.html,
+              { lang, host: native.host, defaultLang, variant },
+              { base, isHome: true, title: "" },
+            );
             return new Response(page.html, { status: 200, headers: htmlHeaders() });
           } catch {
             /* 回退到内置聚合页 */
@@ -233,7 +321,7 @@ async function handleHome(request, env, ctx, lang, defaultLang) {
   });
 }
 
-async function handleArticle(request, env, ctx, lang, defaultLang, rawTitle, url) {
+async function handleArticle(request, env, ctx, lang, defaultLang, rawTitle, url, opts = {}) {
   if (!isValidLang(lang)) {
     return new Response(renderErrorPage({ lang: defaultLang, defaultLang, status: 400, heading: "无效的语言代码", message: "语言代码只能包含小写字母、数字和连字符。" }), {
       status: 400,
@@ -254,50 +342,42 @@ async function handleArticle(request, env, ctx, lang, defaultLang, rawTitle, url
     return handleRandom(request, env, lang, defaultLang);
   }
 
-  // 其他特殊页面不做镜像，给出说明
+  const originalUrl = upstreamArticleUrl(lang, title);
+
+  // 其他特殊页面（登录、创建账号、最近更改等）不镜像：极简 404 + 原站链接
   if (/^(Special|特殊):/i.test(title)) {
-    return new Response(
-      renderErrorPage({
-        lang,
-        defaultLang,
-        status: 404,
-        heading: "暂不支持特殊页面",
-        message: `“${title.replace(/_/g, " ")}” 是维基百科的特殊页面（如最近更改、贡献记录等），本镜像只提供条目页、文件页与随机跳转。`,
-      }),
-      { status: 404, headers: htmlHeaders({ noindex: true }) },
-    );
+    return minimal404(lang, originalUrl, "这个特殊页面没有在镜像里提供。");
   }
 
+  const variant = cleanVariant(opts.variantOverride || url.searchParams.get("variant"), lang);
+  const mobile = Boolean(opts.mobile);
   const ttl = withDefaultTTL(env, "article");
   const base = langBase(lang, defaultLang);
-  const variant = url.searchParams.get("variant") || "";
-  const keyUrl =
-    new URL(`${base}/wiki/${encodeURIComponent(title)}`, url.origin).toString() + (variant ? `?variant=${encodeURIComponent(variant)}` : "");
+  const keyParams = [];
+  if (variant) keyParams.push(`variant=${encodeURIComponent(variant)}`);
+  if (mobile) keyParams.push("view=mobile");
+  const cacheKey =
+    new URL(`${base}/wiki/${encodeURIComponent(title)}`, url.origin).toString() + (keyParams.length ? `?${keyParams.join("&")}` : "");
 
   return cachedResponse({
     request,
     ctx,
     ttl,
-    cacheKey: keyUrl,
+    cacheKey,
     produce: async () => {
-      // 默认直出维基百科原生条目页（完整 Vector 2022 外壳）
+      // 默认直出维基百科原生条目页（完整 Vector 2022 / Minerva 外壳）
       if (env.MIRROR_UI !== "classic") {
-        const native = await fetchNativePage({ lang, title, env });
+        const native = await fetchNativePage({ lang, title, variant, mobile, env });
         if (native.notFound) {
-          return new Response(
-            renderErrorPage({
-              lang,
-              defaultLang,
-              status: 404,
-              heading: "条目不存在",
-              message: `维基百科上还没有“${title.replace(/_/g, " ")}”这个条目，或者它已被删除。可以搜索其他关键词，或打开一个随机条目。`,
-            }),
-            { status: 404, headers: htmlHeaders({ noindex: true }) },
-          );
+          return minimal404(lang, originalUrl);
         }
         if (native.ok) {
           try {
-            const page = rewriteNativePage(native.html, { lang, host: native.host, defaultLang }, { base });
+            const page = rewriteNativePage(
+              native.html,
+              { lang, host: native.host, defaultLang, variant },
+              { base, title, isHome: false },
+            );
             return new Response(page.html, { status: 200, headers: htmlHeaders() });
           } catch {
             /* 原生页面处理失败时回退到 Parsoid 精简读页 */
@@ -307,16 +387,7 @@ async function handleArticle(request, env, ctx, lang, defaultLang, rawTitle, url
 
       const up = await fetchArticleHtml({ lang, title, env });
       if (up.notFound) {
-        return new Response(
-          renderErrorPage({
-            lang,
-            defaultLang,
-            status: 404,
-            heading: "条目不存在",
-            message: `维基百科上还没有“${title.replace(/_/g, " ")}”这个条目，或者它已被删除。可以搜索其他关键词，或打开一个随机条目。`,
-          }),
-          { status: 404, headers: htmlHeaders({ noindex: true }) },
-        );
+        return minimal404(lang, originalUrl);
       }
       if (!up.ok) {
         return new Response(
@@ -333,10 +404,9 @@ async function handleArticle(request, env, ctx, lang, defaultLang, rawTitle, url
       }
 
       const doc = parseUpstreamHtml(up.html);
-      const urlCtx = { lang, host: up.host, defaultLang };
+      const urlCtx = { lang, host: up.host, defaultLang, variant };
       const bodyHtml = rewriteHtmlFragment(doc.body, urlCtx);
       const displayTitle = stripTags(up.displayTitle || "") || doc.title || title.replace(/_/g, " ");
-      const upstreamUrl = `https://${up.host}/wiki/${encodeURIComponent(title)}`;
       const remoteCss =
         env.MIRROR_REMOTE_CSS === "1"
           ? [...new Set(doc.stylesheets.map((href) => mapUrl(href, urlCtx)).filter((h) => h.startsWith("/") || h.startsWith("http")))]
@@ -349,7 +419,7 @@ async function handleArticle(request, env, ctx, lang, defaultLang, rawTitle, url
         displayTitle,
         description: doc.description,
         bodyHtml,
-        upstreamUrl,
+        upstreamUrl: originalUrl,
         remoteCss,
       });
       return new Response(html, { status: 200, headers: htmlHeaders() });
@@ -381,7 +451,7 @@ async function handleRandom(request, env, lang, defaultLang) {
   );
 }
 
-async function handleSearchPage(request, env, ctx, lang, defaultLang, url) {
+async function handleSearchPage(request, env, ctx, lang, defaultLang, url, opts = {}) {
   if (!isValidLang(lang)) {
     return new Response(renderErrorPage({ lang: defaultLang, defaultLang, status: 400, heading: "无效的语言代码", message: "语言代码不正确。" }), {
       status: 400,
@@ -393,23 +463,34 @@ async function handleSearchPage(request, env, ctx, lang, defaultLang, url) {
     return new Response(renderSearchPage({ lang, defaultLang, query: "", results: [] }), { status: 200, headers: htmlHeaders({ noindex: true }) });
   }
 
+  const variant = cleanVariant(opts.variantOverride || url.searchParams.get("variant"), lang);
+  const mobile = Boolean(opts.mobile);
   const ttl = withDefaultTTL(env, "search");
   const base = langBase(lang, defaultLang);
+  const keyParams = [`q=${encodeURIComponent(query)}`];
+  if (variant) keyParams.push(`variant=${encodeURIComponent(variant)}`);
+  if (mobile) keyParams.push("view=mobile");
   return cachedResponse({
     request,
     ctx,
     ttl,
-    cacheKey: new URL(`${base}/search?q=${encodeURIComponent(query)}`, url.origin).toString(),
+    cacheKey: new URL(`${base}/search?${keyParams.join("&")}`, url.origin).toString(),
     produce: async () => {
       if (env.MIRROR_UI !== "classic") {
         const native = await fetchNativePage({
           lang,
-          path: `/w/index.php?title=Special:Search&search=${encodeURIComponent(query)}&fulltext=1`,
+          path: `/w/index.php?title=Special:Search&search=${encodeURIComponent(query)}&fulltext=1${variant ? `&variant=${encodeURIComponent(variant)}` : ""}`,
+          variant,
+          mobile,
           env,
         });
         if (native.ok) {
           try {
-            const page = rewriteNativePage(native.html, { lang, host: native.host, defaultLang }, { base });
+            const page = rewriteNativePage(
+              native.html,
+              { lang, host: native.host, defaultLang, variant },
+              { base, searchQuery: query, title: "", isHome: false },
+            );
             return new Response(page.html, { status: 200, headers: htmlHeaders({ noindex: true }) });
           } catch {
             /* 回退到内置搜索页 */

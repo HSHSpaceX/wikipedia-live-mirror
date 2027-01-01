@@ -72,6 +72,8 @@ export function rewriteHtmlFragment(html, ctx) {
   out = out.replace(SCRIPT_RE, "").replace(SCRIPT_SELF_RE, "");
   out = out.replace(LINK_OR_BASE_RE, "");
   out = out.replace(EVENT_ATTR_RE, "");
+  // 维基的 CentralAutoLogin 跟踪像素指向 login.wikimedia.org，镜像里没有对应资源，直接移除
+  out = out.replace(/<img\b[^>]*CentralAutoLogin[^>]*>/gi, "");
 
   // 2) <style> 块里的 url() / @import（TemplateStyles 会以内联 <style> 形式出现）
   out = out.replace(STYLE_BLOCK_RE, (whole, attrs, css) => {
