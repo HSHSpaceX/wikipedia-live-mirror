@@ -4,7 +4,7 @@
  * 统一改写到镜像自己的路由（/wiki、/lang/<lang>/…、/media/<host>/…），
  * 这样浏览器在无法直连维基媒体服务器时也能正常显示链接、图片、音视频。
  */
-import { hostForLang, langFromHost, MEDIA_HOSTS, DEFAULT_LANG, ZH_VARIANTS, isMobileHost, MEDIA_VERSION } from "./config.js";
+import { hostForLang, langFromHost, MEDIA_HOSTS, MEDIA_HOST_ALIASES, DEFAULT_LANG, ZH_VARIANTS, isMobileHost, MEDIA_VERSION } from "./config.js";
 
 const NAMED_ENTITIES = {
   amp: "&",
@@ -160,8 +160,9 @@ export function mapUrl(raw, ctx) {
 
     // 媒体文件：统一走 /media 代理，并带上缓存版本号（绕开旧版缓存的破图响应）
     if (MEDIA_HOSTS.has(host)) {
+      const canonicalHost = MEDIA_HOST_ALIASES[host] || host;
       const sep = query ? (/[?&]$/.test(query) ? "" : "&") : "?";
-      return `/media/${host}${path}${query}${sep}mwv=${MEDIA_VERSION}${hash}`;
+      return `/media/${canonicalHost}${path}${query}${sep}mwv=${MEDIA_VERSION}${hash}`;
     }
 
     // 其他语言/姐妹项目站点：走 /lang/<code>/…（默认语言可省略前缀）
