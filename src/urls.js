@@ -98,6 +98,23 @@ function titleFromPath(path, qs) {
   return "";
 }
 
+/** 是否是搜索特殊页（Special:Search / 特殊:搜索 等本地化写法） */
+function isSearchTitle(title) {
+  return /^(?:Special|特殊):(?:Search|搜索)$/i.test(String(title || "").trim());
+}
+
+function searchTermFrom(qs) {
+  return qs.get("search") || qs.get("q") || qs.get("query") || "";
+}
+
+/** 搜索入口统一映射到镜像 /search，避免搜索图标/旧链接落到特殊页 404 */
+function mapSearchLink(base, qs, ctx, mobileHost) {
+  const q = searchTermFrom(qs);
+  const target = q ? `${base}/search?q=${encodeURIComponent(q)}` : `${base}/search`;
+  const mapped = withVariantQuery(target, ctx);
+  return mobileHost ? withViewQuery(mapped, "mobile") : mapped;
+}
+
 /**
  * 把任意一个来自上游 HTML/CSS 的 URL 映射到镜像路由。
  *
@@ -247,6 +264,12 @@ function mapWikiPath(path, query, base, ctx = {}, opts = {}) {
   // 中文变体路径（例如站内绝对链接把 /zh-hans/... 带了过来）
   const vm = variantPath(path);
   if (vm) return mapVariantPath(vm, query, base, ctx);
+
+  // 搜索入口：/wiki/Special:Search、/w/index.php?title=Special:Search&search=...
+  const titleParam = titleFromPath(path, qs);
+  if (isSearchTitle(titleParam) || (path.startsWith("/w/index.php") && !titleParam && searchTermFrom(qs))) {
+    return mapSearchLink(base, qs, ctx, mobileHost);
+  }
 
   // 手机版 / 桌面版切换按钮：?mobileaction=toggle_view_mobile / toggle_view_desktop
   if (mobileAction.includes("mobile") || mobileAction.includes("desktop")) {

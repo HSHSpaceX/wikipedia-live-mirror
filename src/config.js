@@ -3,7 +3,7 @@
  * 所有模块共享这里的常量，避免把域名散落在各处。
  */
 
-export const VERSION = "1.2.0";
+export const VERSION = "1.2.1";
 
 /** 默认站点语言（可用环境变量 MIRROR_LANG 覆盖） */
 export const DEFAULT_LANG = "zh";
