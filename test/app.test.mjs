@@ -120,7 +120,7 @@ test("/wiki/Python 直出维基百科原生 Vector 2022 界面", async () => {
     // 原生样式表走 /w/ 代理，内联样式里的资源也重写
     assert.ok(html.includes('href="/w/load.php?lang=zh&amp;modules=startup&amp;only=styles&amp;skin=vector-2022"'));
     assert.ok(html.includes('href="/w/load.php?lang=zh&amp;modules=skins.vector.styles&amp;only=styles&amp;skin=vector-2022"'));
-    assert.ok(html.includes('url("/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/320px-Example.jpg")'));
+    assert.ok(html.includes('url("/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/320px-Example.jpg?mwv=2")'));
     assert.ok(html.includes('url("/w/static/images/bg.png")'));
 
     // 链接、图片、srcset、音视频、静态资源
@@ -128,15 +128,15 @@ test("/wiki/Python 直出维基百科原生 Vector 2022 界面", async () => {
     assert.ok(html.includes('href="/lang/en/wiki/Python_(programming_language)"'));
     assert.ok(html.includes('href="/wiki/Python"'));
     assert.ok(html.includes('href="https://www.python.org/"'));
-    assert.ok(html.includes('src="/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/220px-Example.jpg"'));
-    assert.ok(html.includes('srcset="/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/330px-Example.jpg 1.5x, /media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/440px-Example.jpg 2x"'));
-    assert.ok(html.includes('src="/media/upload.wikimedia.org/wikipedia/commons/transcoded/x/x1/Sample.webm/Sample.webm.480p.vp9.webm"'));
-    assert.ok(html.includes('src="/media/upload.wikimedia.org/wikipedia/commons/x/x1/Sample.vtt"'));
-    assert.ok(html.includes("url(&quot;/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/100px-Example.jpg&quot;)"));
-    assert.ok(html.includes('url("/media/upload.wikimedia.org/wikipedia/commons/thumb/f/fa/Flag.png/20px-Flag.png")'));
+    assert.ok(html.includes('src="/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/220px-Example.jpg?mwv=2"'));
+    assert.ok(html.includes('srcset="/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/330px-Example.jpg?mwv=2 1.5x, /media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/440px-Example.jpg?mwv=2 2x"'));
+    assert.ok(html.includes('src="/media/upload.wikimedia.org/wikipedia/commons/transcoded/x/x1/Sample.webm/Sample.webm.480p.vp9.webm?mwv=2"'));
+    assert.ok(html.includes('src="/media/upload.wikimedia.org/wikipedia/commons/x/x1/Sample.vtt?mwv=2"'));
+    assert.ok(html.includes("url(&quot;/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/100px-Example.jpg?mwv=2&quot;)"));
+    assert.ok(html.includes('url("/media/upload.wikimedia.org/wikipedia/commons/thumb/f/fa/Flag.png/20px-Flag.png?mwv=2")'));
     assert.ok(html.includes('src="/w/static/images/icons/wikipedia.png"'));
     assert.ok(html.includes('src="/w/static/images/icons/info.svg"'));
-    assert.ok(html.includes('src="/media/wikimedia.org/api/rest_v1/media/math/render/svg/abc123"'));
+    assert.ok(html.includes('src="/media/wikimedia.org/api/rest_v1/media/math/render/svg/abc123?mwv=2"'));
 
     // 搜索表单改到镜像 /search
     assert.ok(html.includes('action="/search"'));
@@ -167,7 +167,7 @@ test("经典模式（MIRROR_UI=classic）仍可走 Parsoid 精简读页", async 
     assert.equal(res.status, 200);
     const html = await res.text();
     assert.ok(html.includes('<h1 class="firstHeading">Python</h1>'));
-    assert.ok(html.includes('href="/assets/mirror.css'));
+    assert.ok(html.includes('href="/assets/mirror.css"'));
   });
 });
 
@@ -197,7 +197,7 @@ test("REST 端点失败时自动回退到 /w/rest.php 与 action=parse", async (
       respond: () => ({ status: 503, body: "down" }),
     },
     {
-      match: (u) => u.includes("/api/rest_v1/page/html/Fallback"),
+      match: (u) => u === `https://zh.${WIKI}Fallback`,
       respond: () => ({ status: 503, body: "down" }),
     },
     {
@@ -242,7 +242,7 @@ test("REST 端点失败时自动回退到 /w/rest.php 与 action=parse", async (
     assert.equal(res.status, 200);
     const html = await res.text();
     assert.ok(html.includes('href="/wiki/目标"'));
-    assert.ok(html.includes('src="/media/upload.wikimedia.org/a/b.png"'));
+    assert.ok(html.includes('src="/media/upload.wikimedia.org/a/b.png?mwv=2"'));
     assert.ok(html.includes('<h1 class="firstHeading">ParseFallback</h1>'));
   });
 });
@@ -295,7 +295,7 @@ test("其他语言：/lang/en/wiki/Python 使用 en.wikipedia.org 并保留 /lan
     assert.equal(res.status, 200);
     const html = await res.text();
     assert.ok(html.includes('href="/lang/en/wiki/Guido_van_Rossum"'));
-    assert.ok(html.includes('src="/media/upload.wikimedia.org/wikipedia/commons/a.png"'));
+    assert.ok(html.includes('src="/media/upload.wikimedia.org/wikipedia/commons/a.png?mwv=2"'));
     assert.ok(html.includes('action="/lang/en/search"'));
     assert.ok(html.includes('href="/lang/en/w/load.php?lang=en&amp;modules=skins.vector.styles&amp;only=styles&amp;skin=vector-2022"'));
     assert.ok(html.includes('<html class="client-nojs skin-vector-2022" lang="en"'));
@@ -365,7 +365,7 @@ test("/w/ 资源代理：CSS 会重写 url()", async () => {
     assert.equal(res.status, 200);
     assert.match(res.headers.get("content-type"), /text\/css/);
     const css = await res.text();
-    assert.ok(css.includes('url("/media/upload.wikimedia.org/wikipedia/commons/a.png")'));
+    assert.ok(css.includes('url("/media/upload.wikimedia.org/wikipedia/commons/a.png?mwv=2")'));
     assert.ok(mock.calls.some((c) => c.url.startsWith("https://zh.wikipedia.org/w/load.php?lang=zh&modules=a")));
 
     const denied = await handleRequest(new Request(`${ORIGIN}/w/api.php?action=query`), {}, makeCtx());
@@ -419,7 +419,7 @@ test("首页：直出维基百科原生首页并把图片重写到 /media", asyn
     assert.ok(html.includes("<h1 class=\"firstHeading\">维基百科</h1>"));
     assert.ok(html.includes("今日特色条目"));
     assert.ok(html.includes('href="/wiki/Python"'));
-    assert.ok(html.includes('src="/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/320px-Example.jpg"'));
+    assert.ok(html.includes('src="/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/320px-Example.jpg?mwv=2"'));
     assert.ok(!html.includes('src="https://upload.wikimedia.org'));
     assert.ok(mock.calls.some((c) => c.url === "https://zh.wikipedia.org/"));
   });
