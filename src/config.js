@@ -3,7 +3,7 @@
  * 所有模块共享这里的常量，避免把域名散落在各处。
  */
 
-export const VERSION = "1.2.2";
+export const VERSION = "1.2.3";
 
 /** 媒体 URL 缓存版本号：改写后的媒体地址带 ?mwv=2，用于绕开浏览器/CDN 里缓存的旧缩略图响应 */
 export const MEDIA_VERSION = 2;
@@ -39,7 +39,16 @@ export const PROJECT_HOSTS = {
 };
 
 /** 允许通过 /media/<host>/... 代理的媒体主机（只读、白名单） */
-export const MEDIA_HOSTS = new Set(["upload.wikimedia.org", "maps.wikimedia.org", "wikimedia.org"]);
+export const MEDIA_HOSTS = new Set(["upload.wikimedia.org", "thumb.wikimedia.org", "maps.wikimedia.org", "wikimedia.org"]);
+
+/**
+ * 媒体主机别名：维基百科把页面里的缩略图域名换成 thumb.wikimedia.org，
+ * 路径与 upload.wikimedia.org 完全一致。国内直连会被墙，必须经镜像代理；
+ * 代理回源时统一走 upload.wikimedia.org（已验证可抓取）。
+ */
+export const MEDIA_HOST_ALIASES = {
+  "thumb.wikimedia.org": "upload.wikimedia.org",
+};
 
 /** 部分主机只允许代理特定路径（wikimedia.org 只代理 REST 媒体，如数学公式 SVG） */
 export const MEDIA_HOST_PREFIXES = {
