@@ -112,7 +112,7 @@ export function mapUrl(raw, ctx) {
       return `https://${host}${path}${query}${hash}`;
     }
 
-    // 其他外部站点：保留绕对地址
+    // 其他外部站点：保留绝对地址
     return `https://${host}${path}${query}${hash}`;
   }
 
@@ -151,7 +151,7 @@ function mapWikiPath(path, query, base) {
   if (path.startsWith("/static/") || path.startsWith("/resources/")) {
     return `${base}/w/${path.slice(1)}${query}`;
   }
-  // 其他路径（例如 /api/rest_v1/...）保留绕对地址，交给浏览器直连
+  // 其他路径（例如 /api/rest_v1/...）保留绝对地址，交给浏览器直连
   return `${path}${query}`;
 }
 

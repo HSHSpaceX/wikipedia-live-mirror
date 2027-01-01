@@ -222,7 +222,7 @@ async function handleHome(request, env, ctx, lang, defaultLang) {
 
 async function handleArticle(request, env, ctx, lang, defaultLang, rawTitle, url) {
   if (!isValidLang(lang)) {
-    return new Response(renderErrorPage({ lang: defaultLang, defaultLang, status: 400, heading: "无效的语言代码", message: "语言代码不正确。" }), {
+    return new Response(renderErrorPage({ lang: defaultLang, defaultLang, status: 400, heading: "无效的语言代码", message: "语言代码只能包含小写字母、数字和连字符。" }), {
       status: 400,
       headers: htmlHeaders({ noindex: true }),
     });
@@ -364,7 +364,7 @@ async function handleSearchPage(request, env, ctx, lang, defaultLang, url) {
     cacheKey: new URL(`${base}/search?q=${encodeURIComponent(query)}`, url.origin).toString(),
     produce: async () => {
       try {
-        const results = await fetchSearchResults({ lang, env });
+        const results = await fetchSearchResults({ lang, query, env });
         return new Response(renderSearchPage({ lang, defaultLang, query, results }), { status: 200, headers: htmlHeaders({ noindex: true }) });
       } catch (err) {
         return new Response(
