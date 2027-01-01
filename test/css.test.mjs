@@ -47,6 +47,11 @@ test("@import 重写", () => {
   );
 });
 
+test("/static/ 与 /skins/ 资源统一走 /w/ 代理", () => {
+  assert.equal(rewriteCss(".a{background:url(/static/images/a.png)}", zhCtx), '.a{background:url("/w/static/images/a.png")}');
+  assert.equal(rewriteCss(".a{background:url(/skins/Vector/a.svg)}", enCtx), '.a{background:url("/lang/en/w/skins/Vector/a.svg")}');
+});
+
 test("字体等 /w/ 资源走镜像路径", () => {
   assert.equal(
     rewriteCss("@font-face{src:url(//zh.wikipedia.org/w/resources/fonts/a.woff2)}", zhCtx),
