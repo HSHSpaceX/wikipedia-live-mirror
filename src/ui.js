@@ -61,7 +61,7 @@ export function renderShell({
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 ${noindex ? '<meta name="robots" content="noindex,follow">\n' : ""}<title>${escapeHtml(fullTitle)}</title>
-${description ? `<meta name="description" content="${escapeHtml(description)}">\n` : ""}<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+${description ? `<meta name="description" content="${escapeHtml(description)}">\n` : ""}<link rel="icon" href="/assets/favicon.svg?v=w-2027" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/mirror.css?v=${VERSION}">
 </head>
 <body class="mirror-body ${bodyClass}">
@@ -179,6 +179,7 @@ export function renderNotFoundPage({ lang = "zh", originalUrl = "", message = "�
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
+<link rel="icon" href="/assets/favicon.svg?v=w-2027" type="image/svg+xml">
 <title>404 - 维基百科</title>
 <style>
   html,body{height:100%;margin:0}
