@@ -8,7 +8,7 @@
 默认**直出维基百科原生界面（Vector 2022 皮肤）**：抓取维基百科完整页面 HTML，保留原生导航栏、目录、样式表与排版，只把链接与资源改写到镜像路由。  
 条目内容在边缘节点实时向维基百科获取，**图片、SVG、数学公式、音频、视频、内联样式全部经镜像自己的 `/media` 代理加载**，因此在无法直连 `upload.wikimedia.org` 的网络环境里也能正常显示。
 
-> 本项目与维基媒体基金会（Wikimedia Foundation）无关。所有内容来自维基百科，文字与媒体遵循 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.zh) 许可，页面底部已保留署名与来源。
+> **使用前请阅读 [合法使用声明（DISCLAIMER）](./DISCLAIMER.md)。** 本项目为非官方开源项目，与维基媒体基金会（Wikimedia Foundation）无关；所有内容来自维基百科，文字与媒体遵循 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.zh) 许可，页面底部已保留署名与来源。不得将本项目用于违法侵权、冒充官方或高频滥用。
 
 ---
 
@@ -238,6 +238,10 @@ BASE_URL=https://xxx.pages.dev npm run smoke # 检查已部署站点
 ## 参与贡献
 
 欢迎提交 Issue 与 PR，见 [CONTRIBUTING.md](./CONTRIBUTING.md)。提交前请先跑 `npm test`。
+
+## 合法使用声明
+
+本项目仅用于合法的学习、技术研究与只读访问，与维基媒体基金会无关联，不代表官方服务。部署者应自行遵守所在地法律法规、维基媒体使用条款与 User-Agent 政策，不得用于侵权、冒充官方、高频滥用或绕过访问控制。完整条款见 [DISCLAIMER.md](./DISCLAIMER.md)。
 
 ## 许可
 

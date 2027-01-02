@@ -7,7 +7,7 @@ A zero-dependency, zero-storage, real-time **read-only Wikipedia mirror** that d
 
 By default it serves **Wikipedia's native Vector 2022 interface**: the full Wikipedia page HTML (header, search box, sidebar, table of contents, footer and original `load.php` stylesheets) is fetched at the edge, rewritten on the fly, and every image, SVG, audio/video file and inline style URL is routed through the mirror's own `/media` proxy — so media renders correctly even when `upload.wikimedia.org` is unreachable from the client.
 
-> Not affiliated with the Wikimedia Foundation. Content is licensed under CC BY-SA 4.0.
+> **Read the [Legal Notice / Disclaimer](./DISCLAIMER.md) before use.** This is an unofficial open-source project, not affiliated with the Wikimedia Foundation. Wikipedia content remains subject to its own licenses (including CC BY-SA 4.0). Do not use this project for infringement, impersonation, high-frequency abuse, or bypassing access controls.
 
 ## Features
 
@@ -105,6 +105,10 @@ Requires Node.js ≥ 20. No runtime dependencies.
 | TemplateStyles `<style>` | `url(//upload.wikimedia.org/...)` | `url("/media/...")` |
 
 The media proxy is allow-listed to `upload.wikimedia.org`, `maps.wikimedia.org` and the `/api/rest_v1/media/` paths on `wikimedia.org` (math SVG etc.), forwards `Content-Type` / `ETag` / `Content-Range` and supports Range requests for video seeking. It sends a browser-like User-Agent with a project identifier and an upstream Wikipedia `Referer`; rate-limited responses (403/429/5xx) are retried once with an alternate Referer and never cached.
+
+## Legal Notice
+
+This project is for lawful, read-only access, learning, and research only. It is not affiliated with or endorsed by the Wikimedia Foundation. Deployers are responsible for complying with applicable laws, the Wikimedia Terms of Use, and the User-Agent Policy. See the full [DISCLAIMER.md](./DISCLAIMER.md).
 
 ## License
 
