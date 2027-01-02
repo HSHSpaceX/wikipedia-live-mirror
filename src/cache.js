@@ -47,10 +47,13 @@ export async function cachedResponse({ request, ctx, ttl, produce, cacheKey, cac
   }
 
   const seconds = Number(ttl) > 0 ? Number(ttl) : 0;
+  // 同时让浏览器缓存 1 小时内的页面，减少重复访问产生的 Pages Functions 调用；
+  // 边缘缓存仍按完整 TTL 生效，?refresh=1 可强制回源。
+  const browserMaxAge = Math.min(seconds, 3600);
   const cc =
     cacheControl ||
     (seconds > 0
-      ? `public, max-age=0, s-maxage=${seconds}, stale-while-revalidate=${Math.max(seconds * 2, 60)}`
+      ? `public, max-age=${browserMaxAge}, s-maxage=${seconds}, stale-while-revalidate=${Math.max(seconds * 2, 60)}`
       : "public, max-age=0, s-maxage=0, must-revalidate");
   response.headers.set("cache-control", cc);
   response.headers.set("x-mirror-cache", force ? "BYPASS" : "MISS");

@@ -7,11 +7,12 @@ pages_build_output_dir = "public"
 [vars]
 # 默认镜像的维基百科语言（zh / en / ...，也可填 commons 等姐妹项目代号）
 MIRROR_LANG = "zh"
-# 条目 HTML 的边缘缓存时间（秒）；设为 0 表示不缓存，每次回源，接近实时
-MIRROR_TTL_ARTICLE = "300"
+# 条目 HTML 的边缘缓存时间（秒）；设为 0 表示不缓存，每次回源
+# 为降低 Cloudflare Pages Functions 用量，默认缓存 6 小时；需要更实时可改小
+MIRROR_TTL_ARTICLE = "21600"
 # 首页聚合与搜索的缓存时间（秒）
-MIRROR_TTL_HOME = "600"
-MIRROR_TTL_SEARCH = "120"
+MIRROR_TTL_HOME = "21600"
+MIRROR_TTL_SEARCH = "3600"
 # 设为 "1" 时额外加载并代理维基百科原始样式表（更接近原生外观，默认关闭，使用内置样式）
 MIRROR_REMOTE_CSS = "0"
 

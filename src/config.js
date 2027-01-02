@@ -104,11 +104,11 @@ export function basePathFor(lang, defaultLang = DEFAULT_LANG) {
 export const DEFAULT_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 WikipediaLiveMirror/1.2 (+https://github.com/HSHSpaceX/wikipedia-live-mirror)";
 
-/** 各个路由允许缓存的时间（秒） */
+/** 各个路由允许缓存的时间（秒）；部署时可在 wrangler.toml 用 MIRROR_TTL_* 覆盖 */
 export const TTL = {
-  article: 300, // 条目 HTML：边缘缓存 5 分钟（近实时）
+  article: 300, // 条目 HTML：边缘缓存 5 分钟（近实时）；线上默认已通过 wrangler.toml 调长
   home: 600, // 首页聚合
   search: 120, // 搜索结果
-  asset: 86400, // /w/ 静态资源与 CSS
+  asset: 604800, // /w/ 静态资源与 CSS（7 天）
   media: 2592000, // 媒体 30 天
 };
