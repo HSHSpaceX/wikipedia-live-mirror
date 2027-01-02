@@ -1,0 +1,47 @@
+name: Create version releases
+
+on:
+  push:
+    paths:
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Create GitHub Releases for all versions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          releases=(
+            "v1.0.0 0223958694cb5583926ef2f7e587f6bdce21c2ba"
+            "v1.1.0 69266169e07f70cb84dd349c7f4f25ac27476ef9"
+            "v1.2.0 0bc7ab67ebb4be4a3087b169d8327924a8bebe63"
+            "v1.2.1 9ba1e5f1eb18d1cfb1e326d6d09817c6aaf8cd11"
+            "v1.2.2 89b9959372fba491d8164c3e406e7bb019c70d59"
+            "v1.2.3 9d222e820ff1f595d238eae831c24766264a1bdb"
+            "v1.3.0 5f339e98aab3d3db26d82b2063211ee391a1dbc2"
+            "v1.4.0 3f6e7b2e3738289181003f165aebfc95eeeb0e78"
+          )
+          for item in "${releases[@]}"; do
+            tag="${item%% *}"
+            target="${item##* }"
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "Release $tag already exists — skipping"
+              continue
+            fi
+            gh release create "$tag" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$target" \
+              --title "$tag" \
+              --notes-file ".github/release-notes/${tag}.md"
+            echo "Created release $tag"
+          done
