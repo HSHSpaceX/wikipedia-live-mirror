@@ -126,7 +126,7 @@ test("/wiki/Python 直出维基百科原生 Vector 2022 界面", async () => {
     // 链接、图片、srcset、音视频、静态资源
     assert.ok(html.includes('href="/wiki/吉多·范罗苏姆"'));
     assert.ok(html.includes('href="/lang/en/wiki/Python_(programming_language)"'));
-    assert.ok(html.includes('href="/wiki/Python"'));
+    assert.ok(html.includes('href="https://zh.wikipedia.org/w/index.php?title=Python&amp;action=history"'));
     assert.ok(html.includes('href="https://www.python.org/"'));
     assert.ok(html.includes('src="/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/220px-Example.jpg?mwv=2"'));
     assert.ok(html.includes('srcset="/media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/330px-Example.jpg?mwv=2 1.5x, /media/upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Example.jpg/440px-Example.jpg?mwv=2 2x"'));
@@ -151,7 +151,7 @@ test("/wiki/Python 直出维基百科原生 Vector 2022 界面", async () => {
     assert.ok(!html.includes("width=1125"));
     assert.ok(html.includes('name="viewport" content="width=device-width, initial-scale=1"'));
     assert.ok(!html.includes("//upload.wikimedia.org"));
-    assert.ok(!html.includes("//zh.wikipedia.org"));
+    assert.ok(!/(?:href|src|srcset|action)="\/\//.test(html));
 
     // 校验请求了原生页面端点，并带上了合规的 User-Agent
     const call = mock.calls.find((c) => c.url === `https://zh.${WIKI}Python`);
@@ -484,9 +484,10 @@ test("语言变体：?variant=zh-hans 请求上游 /zh-hans/ 页面并在站内�
     assert.ok(html.includes('href="/wiki/%E7%BC%96%E7%A8%8B%E8%AF%AD%E8%A8%80?variant=zh-hans"'));
     assert.ok(html.includes('href="/wiki/Python?variant=zh-hant"'));
     assert.ok(html.includes('name="variant" value="zh-hans"'));
-    assert.ok(html.includes("mirror-variant-switch"));
-    assert.ok(html.includes('href="/wiki/Python?variant=zh-hans"') || html.includes('href="/wiki/Python?variant=zh-hans"'));
-    assert.ok(html.includes('href="/lang/zh-yue/wiki/Python"'));
+    assert.ok(!html.includes("mirror-variant-switch"));
+    assert.ok(html.includes('class="mirror-repo-badge"'));
+    assert.ok(html.includes('href="https://github.com/HSHSpaceX/wikipedia-live-mirror"'));
+    assert.ok(!html.includes('href="/lang/zh-yue/wiki/Python"'));
     const call = mock.calls.find((c) => c.url === `${ZH}/zh-hans/Python`);
     assert.ok(call, "应向上游请求 /zh-hans/ 变体路径");
     assert.match(call.init.headers["Accept-Language"], /^zh-hans/);
@@ -504,12 +505,13 @@ test("语言变体路径别名：/zh-hant/Python 直接按繁体渲染", async (
     assert.equal(res.status, 200);
     const html = await res.text();
     assert.ok(html.includes("/wiki/X?variant=zh-hant"));
-    assert.ok(html.includes('href="/wiki/Python?variant=zh-hans"'));
-    assert.ok(html.includes('href="/lang/zh-yue/wiki/Python"'));
+    assert.ok(!html.includes("mirror-variant-switch"));
+    assert.ok(html.includes('class="mirror-repo-badge"'));
+    assert.ok(!html.includes('href="/lang/zh-yue/wiki/Python"'));
   });
 });
 
-test("语言变体：粤语页面切换条能回到简体/繁体", async () => {
+test("语言变体：粤语页面保留站内链接并显示 GitHub 仓库徽标", async () => {
   const yueHtml = `<!DOCTYPE html><html lang="zh-yue"><head><title>Python - 維基百科</title></head><body class="skin-vector"><h1 class="firstHeading">Python</h1><p><a href="/wiki/Y">Y</a></p></body></html>`;
   const mock = makeFetch([
     { match: (u) => u === `https://zh-yue.wikipedia.org` + "/wiki/Python", respond: () => ({ status: 200, headers: { "content-type": "text/html" }, body: yueHtml }) },
@@ -518,9 +520,9 @@ test("语言变体：粤语页面切换条能回到简体/繁体", async () => {
     const res = await handleRequest(new Request(`${ORIGIN}/lang/zh-yue/wiki/Python`), {}, makeCtx());
     assert.equal(res.status, 200);
     const html = await res.text();
-    assert.ok(html.includes('href="/wiki/Python?variant=zh-hans"'));
-    assert.ok(html.includes('href="/wiki/Python?variant=zh-hant"'));
-    assert.ok(/class="mirror-variant-link is-active"[^>]*>粵語</.test(html));
+    assert.ok(!html.includes("mirror-variant-switch"));
+    assert.ok(html.includes('class="mirror-repo-badge"'));
+    assert.ok(html.includes('href="https://github.com/HSHSpaceX/wikipedia-live-mirror"'));
     assert.ok(html.includes('href="/lang/zh-yue/wiki/Y"'));
   });
 });
