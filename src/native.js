@@ -3,10 +3,10 @@
  * 直接抓取维基百科完整页面 HTML，保留它自己的 <head> 样式表、<body> 结构和 class，
  * 只把链接/图片/样式表地址改写到镜像路由，并移除所有脚本（纯只读、零客户端 JS）。
  */
-import { mapUrl, decodeEntities, encodeAttr, escapeHtml } from "./urls.js";
+import { mapUrl, decodeEntities, encodeAttr } from "./urls.js";
 import { rewriteCss } from "./css.js";
 import { rewriteHtmlFragment, parseUpstreamHtml } from "./html.js";
-import { basePathFor, ZH_VARIANTS } from "./config.js";
+import { basePathFor, ZH_VARIANTS, VERSION } from "./config.js";
 
 const SCRIPT_RE = /<script\b[^>]*>[\s\S]*?<\/script\s*>/gi;
 const SCRIPT_SELF_RE = /<script\b[^>]*\/>/gi;
@@ -97,51 +97,16 @@ function encodeTitle(title) {
   return encodeURIComponent(String(title || "").replace(/ /g, "_"));
 }
 
-/**
- * 中文界面左下角的「简体 / 繁體 / 粵語」切换条。
- * 原生 Vector 2022 的变体菜单依赖脚本才能展开，这里额外放一个始终可见的入口。
- */
-function buildVariantSwitcher(ctx, options = {}) {
-  const lang = ctx.lang;
-  if (lang !== "zh" && lang !== "zh-yue") return "";
-  const defaultLang = ctx.defaultLang;
-  const variant = ZH_VARIANTS.has(ctx.variant) ? ctx.variant : "";
-  const title = options.title || "";
-  const isHome = Boolean(options.isHome);
-  const searchQuery = options.searchQuery || "";
+const REPO_URL = "https://github.com/HSHSpaceX/wikipedia-live-mirror";
+const REPO_NAME = "HSHSpaceX/wikipedia-live-mirror";
 
-  const hrefFor = (targetLang, targetVariant = "") => {
-    const base = basePathFor(targetLang, defaultLang);
-    const variantQuery = targetVariant ? `variant=${encodeURIComponent(targetVariant)}` : "";
-    if (searchQuery) {
-      return `${base}/search?q=${encodeURIComponent(searchQuery)}${variantQuery ? `&${variantQuery}` : ""}`;
-    }
-    if (isHome || !title) {
-      return `${base}/${variantQuery ? `?${variantQuery}` : ""}`;
-    }
-    return `${base}/wiki/${encodeTitle(title)}${variantQuery ? `?${variantQuery}` : ""}`;
-  };
-
-  const items = [];
-  if (lang === "zh-yue") {
-    items.push({ label: "简体", href: hrefFor("zh", "zh-hans"), active: false });
-    items.push({ label: "繁體", href: hrefFor("zh", "zh-hant"), active: false });
-    items.push({ label: "粵語", href: hrefFor("zh-yue"), active: true });
-  } else {
-    items.push({ label: "简体", href: hrefFor("zh", "zh-hans"), active: variant === "zh-hans" || variant === "zh-cn" || variant === "zh-sg" || variant === "zh-my" });
-    items.push({ label: "繁體", href: hrefFor("zh", "zh-hant"), active: variant === "zh-hant" || variant === "zh-tw" || variant === "zh-hk" || variant === "zh-mo" });
-    items.push({ label: "粵語", href: hrefFor("zh-yue"), active: false });
-  }
-
-  const links = items
-    .map(
-      (it) =>
-        `<a class="mirror-variant-link${it.active ? " is-active" : ""}" href="${encodeAttr(it.href)}"${it.active ? ' aria-current="true"' : ""}>${escapeHtml(it.label)}</a>`,
-    )
-    .join("");
-
-  return `<nav class="mirror-variant-switch" aria-label="中文语言变体">${links}</nav>
-<style>.mirror-variant-switch{position:fixed;left:10px;bottom:10px;z-index:2147483640;display:flex;align-items:center;gap:2px;padding:4px 6px;background:#f8f9fa;border:1px solid #a2a9b1;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.18);font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}.mirror-variant-switch .mirror-variant-link{display:inline-block;padding:2px 8px;border-radius:5px;color:#3366cc;text-decoration:none}.mirror-variant-switch .mirror-variant-link:hover{background:#eaecf0}.mirror-variant-switch .mirror-variant-link.is-active{background:#3366cc;color:#fff;font-weight:600}@media (max-width:480px){.mirror-variant-switch{left:6px;bottom:6px;font-size:12px;padding:3px 4px}.mirror-variant-switch .mirror-variant-link{padding:2px 6px}}</style>`;
+/** 左下角悬浮 GitHub 仓库徽标（图标 + 仓库名 + 当前版本），点击跳转仓库 */
+function buildRepoBadge() {
+  return `<a class="mirror-repo-badge" href="${REPO_URL}" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库：${REPO_NAME}（v${VERSION}）">
+<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+<span class="mirror-repo-name">${REPO_NAME}</span><span class="mirror-repo-version">v${VERSION}</span>
+</a>
+<style>.mirror-repo-badge{position:fixed;left:10px;bottom:10px;z-index:2147483640;display:inline-flex;align-items:center;gap:6px;max-width:calc(100vw - 20px);padding:5px 10px;background:#f8f9fa;border:1px solid #a2a9b1;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.18);color:#202122;text-decoration:none;font:12px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}.mirror-repo-badge:hover{background:#eaecf0;color:#3366cc}.mirror-repo-badge svg{flex:none}.mirror-repo-name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mirror-repo-version{flex:none;color:#54595d;font-weight:500}.mirror-repo-badge:hover .mirror-repo-version{color:#3366cc}@media (max-width:480px){.mirror-repo-badge{left:6px;bottom:6px;padding:4px 8px;font-size:11px;gap:4px}}</style>`;
 }
 
 /**
@@ -161,7 +126,7 @@ export function rewriteNativePage(source, ctx, options = {}) {
   let bodyInner = bodyMatch ? bodyMatch[2] : src;
   bodyInner = rewriteForms(bodyInner, base, ZH_VARIANTS.has(ctx.variant) ? ctx.variant : "");
   bodyInner = rewriteHtmlFragment(bodyInner, ctx);
-  if (options.switcher !== false) bodyInner = buildVariantSwitcher(ctx, options) + bodyInner;
+  bodyInner = buildRepoBadge() + bodyInner;
 
   const htmlAttrs = htmlOpen && htmlOpen[1].trim() ? stripEventAttrs(htmlOpen[1]) : ` lang="${ctx.lang}" dir="ltr"`;
   const bodyAttrs = bodyMatch && bodyMatch[1].trim() ? stripEventAttrs(bodyMatch[1]) : ' class="skin-vector mediawiki"';

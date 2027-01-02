@@ -273,6 +273,15 @@ function mapWikiPath(path, query, base, ctx = {}, opts = {}) {
     return mapSearchLink(base, qs, ctx, mobileHost);
   }
 
+  // 历史、编辑、源代码等操作入口：镜像只读，直接跳回维基原站
+  const action = (qs.get("action") || "").toLowerCase();
+  if (action && action !== "view" && !isSearchTitle(titleParam)) {
+    return `https://${ctx.host}${path}${query}`;
+  }
+  if (/^(?:Special|特殊):(?:History|EditPage|Diff|Permalink|MobileDiff|Log)\b/i.test(titleParam)) {
+    return `https://${ctx.host}${path}${query}`;
+  }
+
   // 手机版 / 桌面版切换按钮：?mobileaction=toggle_view_mobile / toggle_view_desktop
   if (mobileAction.includes("mobile") || mobileAction.includes("desktop")) {
     const mode = mobileAction.includes("desktop") ? "desktop" : "mobile";

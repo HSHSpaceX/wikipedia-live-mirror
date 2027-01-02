@@ -37,14 +37,14 @@ test("媒体 URL 映射到 /media 代理", () => {
 test("当前站点与跨语言/姐妹项目链接", () => {
   assert.equal(mapUrl(`//zh.${WIKI}Python`, zhCtx), "/wiki/Python");
   assert.equal(mapUrl(`https://zh.${WIKI}Python`, zhCtx), "/wiki/Python");
-  assert.equal(mapUrl("https://zh.wikipedia.org/w/index.php?title=Python&action=edit", zhCtx), "/wiki/Python");
+  assert.equal(mapUrl("https://zh.wikipedia.org/w/index.php?title=Python&action=edit", zhCtx), "https://zh.wikipedia.org/w/index.php?title=Python&action=edit");
   assert.equal(mapUrl(`//en.${WIKI}China`, zhCtx), "/lang/en/wiki/China");
   assert.equal(mapUrl("https://commons.wikimedia.org/wiki/File:Example.jpg", zhCtx), "/lang/commons/wiki/File:Example.jpg");
 });
 
 test("原生页面根相对路径：/w/index.php 与 /static/ 资源", () => {
-  assert.equal(mapUrl("/w/index.php?title=Python&action=history", zhCtx), "/wiki/Python");
-  assert.equal(mapUrl("/w/index.php?title=Python&action=edit", enCtx), "/lang/en/wiki/Python");
+  assert.equal(mapUrl("/w/index.php?title=Python&action=history", zhCtx), "https://zh.wikipedia.org/w/index.php?title=Python&action=history");
+  assert.equal(mapUrl("/w/index.php?title=Python&action=edit", enCtx), "https://en.wikipedia.org/w/index.php?title=Python&action=edit");
   assert.equal(mapUrl("/static/images/icons/wikipedia.png", zhCtx), "/w/static/images/icons/wikipedia.png");
   assert.equal(mapUrl("/static/images/icons/wikipedia.png", enCtx), "/lang/en/w/static/images/icons/wikipedia.png");
   assert.equal(mapUrl("/resources/assets/a.svg", zhCtx), "/w/resources/assets/a.svg");

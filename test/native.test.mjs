@@ -28,7 +28,7 @@ test("原生页面：英文站点样式与链接带 /lang/en 前缀", () => {
   const out = rewriteNativePage(source, enCtx).html;
   assert.ok(out.includes('href="/lang/en/w/load.php?lang=en&amp;modules=skins.vector.styles&amp;only=styles&amp;skin=vector-2022"'));
   assert.ok(out.includes('href="/lang/en/wiki/Foo"'));
-  assert.ok(out.includes('href="/lang/en/wiki/Bar"'));
+  assert.ok(out.includes('href="https://en.wikipedia.org/w/index.php?title=Bar&amp;action=history"'));
   assert.ok(out.includes('src="/lang/en/w/static/images/x.png"'));
   assert.ok(out.includes('src="/media/upload.wikimedia.org/a.png?mwv=2"'));
   assert.ok(out.includes('action="/lang/en/search"'));
@@ -101,14 +101,17 @@ test("原生页面：去除 CentralAutoLogin 跟踪像素，手机版切换链�
   assert.ok(out.includes('href="/wiki/Python?view=mobile"'));
 });
 
-test("原生页面：中文变体链接改写到镜像并注入语言切换条", () => {
+test("原生页面：中文变体链接改写到镜像并显示 GitHub 仓库徽标", () => {
   const source = `<!DOCTYPE html><html lang="zh"><head><title>Python - 维基百科</title></head><body class="skin-vector"><a href="/zh-hans/Python">简体</a><a href="/zh-hant/Python">繁體</a><a href="/wiki/Python">条目</a></body></html>`;
   const out = rewriteNativePage(source, { lang: "zh", host: "zh.wikipedia.org", defaultLang: "zh" }, { base: "", title: "Python" }).html;
   assert.ok(out.includes('href="/wiki/Python?variant=zh-hans"'));
   assert.ok(out.includes('href="/wiki/Python?variant=zh-hant"'));
   assert.ok(out.includes('href="/wiki/Python?variant=zh-hans"') && out.includes(">简体</a>"));
-  assert.ok(out.includes('href="/lang/zh-yue/wiki/Python"'));
-  assert.ok(out.includes("mirror-variant-switch"));
+  assert.ok(!out.includes("mirror-variant-switch"));
+  assert.ok(!out.includes('href="/lang/zh-yue/wiki/Python"'));
+  assert.ok(out.includes('class="mirror-repo-badge"'));
+  assert.ok(out.includes('href="https://github.com/HSHSpaceX/wikipedia-live-mirror"'));
+  assert.match(out, /mirror-repo-version">v\d+\.\d+\.\d+</);
 });
 
 test("fetchNativePage：变体与手机版会带上对应路径、Accept-Language 与 Cookie", async () => {
